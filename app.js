@@ -9,6 +9,12 @@ const THEME_KEY = "txtshell-theme-v1";
 const WORD_COUNT_KEY = "txtshell-word-count-v1";
 const EDITOR_FONT_SIZE_KEY = "txtshell-editor-font-size";
 const SYM_RECENT_KEY = "txtshell-sym-recent-v1";
+// Set once this browser has signed in to an account; never cleared (sign out, leave and delete keep
+// it), so the first sync card puts Sign in first for a returning person (2026-12-15).
+const SIGNED_IN_BEFORE_KEY = "txtshell-signed-in-before-v1";
+// The account (user id) whose 12 words were shown here and not yet saved (Continue after Download or
+// Copy). The next sign-in to that account on this browser shows a new set (2026-12-15).
+const WORDS_UNSAVED_KEY = "txtshell-words-unsaved-v1";
 const SYM_RECENT_MAX = 10;
 const EDITOR_FONT_SIZE_MIN = 11;
 const EDITOR_FONT_SIZE_MAX = 24;
@@ -6102,6 +6108,7 @@ window.setInterval(() => { if (lastSyncedAt) renderSyncIndicator(); }, 30000);
 let accountServiceAvailable = false;
 let selfHostedSyncConfigured = false;
 async function refreshSyncDoor({ probe = false } = {}) {
+  if (isCentral()) setLocalFlag(SIGNED_IN_BEFORE_KEY, "1");
   if (probe) {
     try {
       const response = await fetch(`${window.location.origin}/v1/health`, { cache: "no-store" });
@@ -8405,6 +8412,9 @@ function cancelCentralCard() {
   settleCentralCard(undefined, new Error("cancelled"));
 }
 
+function localFlag(key) { try { return window.localStorage.getItem(key); } catch { return null; } }
+function setLocalFlag(key, value) { try { if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value); } catch {} }
+
 const centralUi = {
   // Forced-save (decision 2026-10-10): the 12 words at signup, after the passkey step. Download
   // (primary) or Copy (secondary); Continue stays disabled until one of them has actually run. No
@@ -8412,6 +8422,9 @@ const centralUi = {
   forcedSave(words, { kind = "signup" } = {}) {
     return new Promise((resolve, reject) => {
       centralCardSettle = { resolve, reject };
+      // Until Continue (after Download or Copy), these words count as not saved: Cancel, or closing the
+      // tab, leaves the flag, and the next sign-in to this account here shows a new set.
+      setLocalFlag(WORDS_UNSAVED_KEY, state.central.userId || "unknown");
       state.vaultPending = { ...(state.vaultPending || {}), forcedSave: { words, kind } };
       state.vaultView = "central-forced-save";
       renderVault();
@@ -8444,6 +8457,7 @@ const FORCED_SAVE_COPY = {
 function forcedSaveHeading(kind) {
   if (kind === "rotate") return { title: "Your new 12 words", lead: "Your old 12 words no longer add a device." };
   if (kind === "abandon") return { title: "Your new 12 words", lead: "Your account was started over. The old words no longer open it." };
+  if (kind === "resave") return { title: "Your 12 words", lead: "You didn't finish saving them last time. Here's a new set." };
   return { title: "Your 12 words", lead: "" };
 }
 
@@ -8512,6 +8526,7 @@ function renderCentralForcedSaveCard() {
     state.vaultView = "central-busy";
     state.vaultPending = { ...(state.vaultPending || {}), forcedSave: null, busy: "Setting up" };
     renderVault();
+    setLocalFlag(WORDS_UNSAVED_KEY, null);
     settleCentralCard(undefined);
   });
   vaultOverlay.querySelector('[data-action="cancel"]').addEventListener("click", cancelCentralCard);
@@ -8767,18 +8782,21 @@ function renderCentralStartCard() {
     return;
   }
   // No account here: two paths (2026-10-25-sync-door.md §2). Sign in — this device's sign-in, or
-  // the email for a device without it; Get cloud sync — a new account (or the waitlist).
+  // the email for a device without it; Get cloud sync — a new account (or the waitlist). A browser
+  // that has never signed in gets Get cloud sync first (2026-12-15); a returning one, Sign in first.
+  const returning = `
+      <p class="vault-subtitle" data-field="returning">Already have an account?</p>
+      <button class="vault-button secondary" type="button" data-action="signin">${escapeHtml(passkeyPlatformName() ? `Sign in with ${passkeyPlatformName()}` : "Sign in")}</button>
+      <button class="vault-link" type="button" data-action="email-signin">Use your email instead</button>`;
+  const newcomer = `
+      <p class="vault-subtitle" data-field="new">New to Txtshell sync?</p>
+      <button class="vault-button" type="button" data-action="new">Get cloud sync</button>`;
   vaultOverlay.innerHTML = `
     <div class="vault-card">
       ${LOCK_ICON_SVG_DOT}
       <p class="vault-title">Txtshell sync</p>
       <p class="vault-error" hidden></p>
-      <p class="vault-subtitle" data-field="returning">Already have an account?</p>
-      <button class="vault-button secondary" type="button" data-action="signin">${escapeHtml(passkeyPlatformName() ? `Sign in with ${passkeyPlatformName()}` : "Sign in")}</button>
-      <button class="vault-link" type="button" data-action="email-signin">Use your email instead</button>
-      <hr class="vault-divider" />
-      <p class="vault-subtitle" data-field="new">New to Txtshell sync?</p>
-      <button class="vault-button" type="button" data-action="new">Get cloud sync</button>
+      ${localFlag(SIGNED_IN_BEFORE_KEY) ? `${returning}<hr class="vault-divider" />${newcomer}` : `${newcomer}<hr class="vault-divider" />${returning}`}
       <p class="vault-fine" data-field="fine">Your notes stay encrypted. We can't read them.</p>
       <button class="vault-link" type="button" data-action="cancel">Cancel</button>
     </div>
@@ -9457,6 +9475,8 @@ async function centralJoin({ via, registered } = {}) {
   // The account has a vault: rung 1 (this passkey has a wrap) or rung 2 (phrase).
   const out = await window.txCentral.ladder.run({ session: login.session, kekWrap, hasPrfWrap: login.hasPrfWrap, hasRecovery: true }, centralUi);
   if (out.abandoned) await clearSyncState();
+  if (out.via === "rung2") setLocalFlag(WORDS_UNSAVED_KEY, null); // they typed the words: they have them
+  else if (out.via === "rung1" && localFlag(WORDS_UNSAVED_KEY) === login.userId) await resaveWords(login.session, out.prfWrap, kekWrap);
   if (hadVault && await verifyMasterKey(out.vk)) {
     // Same key already (e.g. this install was set up from a central export): swap the mode rows only.
     await rekeyVault({
@@ -9496,6 +9516,21 @@ async function centralJoin({ via, registered } = {}) {
   state.central.firstJoin = true; // the next pull meets the cloud on the first-join card
   finishCentralJoin(state.entries.length > 0 ? "Signed in — getting notes from your other devices…" : "Signed in. This browser now syncs with your account.");
   void (centralImportMerge || Promise.resolve()).then(() => beginPull({ quiet: true }));
+}
+
+// The 12 words shown here at sign-up were never saved (Cancel, or the tab closed): a new set, so a
+// half-copied old one stops working. Cancel again keeps the flag (the next sign-in asks again) and the
+// sign-in still finishes. /account → Get new 12 words does the same at any time.
+async function resaveWords(session, prfWrap, kekWrap) {
+  try {
+    const vkExtractable = await window.txCentral.keys.unwrapVK(prfWrap, kekWrap, true);
+    await window.txCentral.ladder.rotate({ session, vkExtractable }, { ...centralUi, forcedSave: (words) => centralUi.forcedSave(words, { kind: "resave" }) });
+  } catch (error) {
+    if (error?.message !== "cancelled") throw error;
+    state.vaultView = "central-busy";
+    state.vaultPending = { ...(state.vaultPending || {}), forcedSave: null, busy: "Signing in" };
+    renderVault();
+  }
 }
 
 function finishCentralJoin(hint) {
