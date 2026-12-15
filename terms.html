@@ -6,13 +6,7 @@
 <title>Terms of Service — Txtshell</title>
 <meta name="description" content="The terms for using Txtshell." />
 <link rel="icon" type="image/svg+xml" href="/logo-shell.svg" />
-<script>
-  // Apply the app's saved theme before first paint (key must match THEME_KEY in app.js).
-  try {
-    var t = localStorage.getItem("txtshell-theme-v1");
-    if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
-  } catch (e) {}
-</script>
+<script src="/theme-boot.js"></script>
 <style>
   :root {
     color-scheme: light;
@@ -22,7 +16,7 @@
     --font-mono: "SFMono-Regular", "Menlo", "Consolas", monospace;
   }
   /* Dark palette mirrors body[data-theme="dark"] in the app's styles.css. The
-     app's saved theme (localStorage, applied to <html> by the script below)
+     app's saved theme (localStorage, applied to <html> by theme-boot.js)
      wins; with no saved choice we follow the OS. */
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
