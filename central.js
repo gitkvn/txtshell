@@ -187,16 +187,20 @@
   const prfEvalSalt = () => sha256(enc.encode(PRF_EVAL_CONTEXT));
 
   // Browsers refuse a ceremony while the document is not focused (Chrome, Edge: "the page does
-  // not have focus"; Safari: "The document is not focused"), and focus comes back a beat after a
-  // passkey sheet closes. Wait for it, briefly, before every create()/get(). (Safari also needs a
-  // user gesture per ceremony — that is why app.js puts each ceremony behind its own click.)
+  // not have focus"; Safari: "The document is not focused") or not visible (Chrome 158 refuses a
+  // hidden page even when it reports focus), and both come back a beat after a passkey sheet closes.
+  // Wait for a focused, visible page, briefly, before every create()/get(); after `ms` go ahead
+  // anyway and let the browser's own refusal reach the card. (Safari also needs a user gesture per
+  // ceremony — that is why app.js puts each ceremony behind its own click.)
   function waitForFocus(ms = 3000) {
-    if (document.hasFocus()) return Promise.resolve();
+    const ready = () => document.hasFocus() && document.visibilityState === "visible";
+    if (ready()) return Promise.resolve();
     return new Promise((resolve) => {
       let done = false;
-      const finish = () => { if (done) return; done = true; window.removeEventListener("focus", finish); document.removeEventListener("visibilitychange", finish); resolve(); };
-      window.addEventListener("focus", finish);
-      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && document.hasFocus()) finish(); });
+      const check = () => { if (ready()) finish(); };
+      const finish = () => { if (done) return; done = true; window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); resolve(); };
+      window.addEventListener("focus", check);
+      document.addEventListener("visibilitychange", check);
       setTimeout(finish, ms);
     });
   }
