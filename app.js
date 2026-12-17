@@ -4661,6 +4661,8 @@ function renderVault() {
     renderPullConflictCard();
   } else if (view === "key-mismatch") {
     renderKeyMismatchCard();
+  } else if (view === "sync-cloud-taken") {
+    renderSyncCloudTakenCard();
   } else if (view === "central-start") {
     renderCentralStartCard();
   } else if (view === "central-email-signin" || view === "central-email-new") {
@@ -6017,6 +6019,8 @@ const SYNC_STATUS_LABELS = {
   "pull-blocked": { short: "Pull: can't reach cloud", full: "Pull failed — can't reach cloud (offline or blocked)" },
   "pull-decrypt": { short: "Pull: decrypt error", full: "Pull failed — couldn't open the notes in the cloud" },
   "pull-key-mismatch": { short: "Pull: key mismatch", full: "Pull failed — cloud copy doesn't match this device's key" },
+  // Self-hosted: this browser has never synced with its Worker, and the Worker holds notes under another key.
+  "push-cloud-taken": { short: "Sync: Worker has other notes", full: "Your Worker holds notes from another browser. Nothing was uploaded." },
   // Txtshell account only. A 401 is "session gone" (expired, signed out elsewhere,
   // revoked), never "check your token"; saves continue, pushes wait for a sign-in.
   "central-signin": { short: "Sign in to sync", full: "Sync is paused — sign in to continue." },
@@ -6496,6 +6500,9 @@ function setPullStatusFromError(error) {
 
 let cloudSyncTimer = null;
 let cloudSyncInFlight = false;
+// The self-hosted Worker URL whose first-push check (flushCloudSync) already ran in this page. A
+// Worker that sends no generation is checked once per page, then pushed to unconditionally.
+let selfHostedProbedUrl = null;
 let cloudSyncRetryAfterUsed = false;
 
 // A Txtshell account session has ended (401: expired, signed out elsewhere,
@@ -6542,7 +6549,7 @@ let pullHoldDepth = 0;
 let cloudSyncDeferred = false;
 
 // The cards that decide what the cloud should hold: no push may fire while one is showing.
-const PUSH_HOLD_VIEWS = ["pull-conflict", "first-join", "sync-removed"];
+const PUSH_HOLD_VIEWS = ["pull-conflict", "first-join", "sync-removed", "sync-cloud-taken"];
 function pushIsHeld() {
   return pullHoldDepth > 0 || PUSH_HOLD_VIEWS.includes(state.vaultView);
 }
@@ -6571,8 +6578,12 @@ function scheduleCloudSync() {
 // Returns an outcome object { status, reason? } so callers that care about the
 // round-trip (e.g. sync setup) can report a concrete result. The debounced
 // scheduleCloudSync caller ignores the return — same single upload path.
-//   status: "ok" | "auth" | "error" | "skipped"
-async function flushCloudSync({ evenIfDown = false } = {}) {
+//   status: "ok" | "auth" | "error" | "skipped" | "conflict" | "merged" | "cloud-taken"
+// `replaceGeneration` (a card's Replace): overwrite the cloud copy the card saw — conditional on
+// that generation, or unconditional (null) on a Worker that never sent one — with no first-push
+// check and no pull after a 412.
+async function flushCloudSync({ evenIfDown = false, replaceGeneration } = {}) {
+  const replacing = replaceGeneration !== undefined;
   if (cloudSyncInFlight) {
     // A save landed during an in-flight upload; re-arm so the latest state ships next.
     scheduleCloudSync();
@@ -6593,11 +6604,38 @@ async function flushCloudSync({ evenIfDown = false } = {}) {
     else setSyncStatus(isCentral() ? "central-offline" : "push-blocked");
     return { status: "error", reason: "network" };
   }
-  if (pushIsHeld()) {
+  if (pushIsHeld() && !replacing) {
     // Gated here (not in scheduleCloudSync) so a debounce timer armed BEFORE the
     // hold began is caught too. Replayed by releaseDeferredPush().
     cloudSyncDeferred = true;
     return { status: "skipped", reason: "pull-pending" };
+  }
+
+  // The first push to a self-hosted Worker (M2, public repos audit 2026-12-18). Without a recorded
+  // generation it used to be unconditional, so a browser with its own separate notes replaced the
+  // Worker's copy with one under a different key. Look first, with a plain GET (safe on every Worker:
+  // one from before conditional PUT refuses If-Match in its CORS preflight): an empty Worker records
+  // generation 0, so the push below sends If-Match "g0"; notes this key opens are merged by the pull
+  // (no push here); notes it can't open raise the "Your Worker already has notes" card and nothing
+  // is uploaded. A Worker that sends no generation stays unconditional, as it always was.
+  if (!replacing && !isCentral() && selfHostedProbedUrl !== url && (await readSyncedGeneration()) === null) {
+    selfHostedProbedUrl = url;
+    const outcome = await beginPull({ quiet: true, firstPush: true });
+    if (outcome === "cloud-taken") return { status: "cloud-taken" };
+    if (outcome.startsWith("error-")) {
+      selfHostedProbedUrl = null; // not checked: the next push checks again, never unconditionally
+      if (outcome === "error-auth") {
+        setSyncStatus("push-auth");
+        return { status: "auth" };
+      }
+      return { status: "error", reason: outcome.slice("error-".length) };
+    }
+    if (outcome === "key-mismatch") return { status: "conflict" };
+    if (outcome !== "empty") return { status: "merged" }; // the pull merged (and pushes what it must)
+    if (pushIsHeld()) {
+      cloudSyncDeferred = true;
+      return { status: "skipped", reason: "pull-pending" };
+    }
   }
 
   // Real work is about to begin — light the ambient "syncing" state. Resolved to
@@ -6638,7 +6676,9 @@ async function flushCloudSync({ evenIfDown = false } = {}) {
       "Content-Type": "application/octet-stream",
     };
     const generation = await readSyncedGeneration();
-    if (isCentral() || generation !== null) {
+    if (replacing) {
+      if (replaceGeneration !== null) headers["If-Match"] = `"g${replaceGeneration}"`;
+    } else if (isCentral() || generation !== null) {
       headers["If-Match"] = `"g${generation || 0}"`;
     }
     const response = await fetch(`${url}/v1/blocks`, {
@@ -6670,6 +6710,10 @@ async function flushCloudSync({ evenIfDown = false } = {}) {
       // The subscription has lapsed: the push waits (the notes are saved here), the account card offers Renew.
       setSyncStatus("central-lapsed");
       return { status: "error", reason: "http-402" };
+    } else if (response.status === 412 && replacing) {
+      // A card's Replace lost to a newer copy: the card says so and looks again; no pull.
+      setSyncStatus(lastFailureReason || "ok");
+      return { status: "conflict", reason: "replace-stale" };
     } else if (response.status === 412) {
       // The cloud moved on since this browser last synced. Never retry blindly:
       // pull, compare, and let the existing card decide. The push is not lost —
@@ -6749,10 +6793,10 @@ function renderSyncSetupCard() {
     <div class="vault-card">
       ${LOCK_ICON_SVG}
       <p class="vault-title">Sync setup</p>
-      <p class="vault-subtitle">Paste your Worker URL and auth token. These are stored on this device only.</p>
+      <p class="vault-subtitle">Paste your Worker's workers.dev URL and auth token. These are stored on this device only.</p>
       <p class="vault-subtitle">New to sync? You'll need to deploy your own Cloudflare Worker first — see the guide: <a href="https://github.com/gitkvn/txtshell-sync" target="_blank" rel="noopener noreferrer">github.com/gitkvn/txtshell-sync</a></p>
       <p class="vault-error" hidden></p>
-      <input class="vault-input" data-field="url" type="url" placeholder="https://sync.example.com" autocomplete="off" spellcheck="false" />
+      <input class="vault-input" data-field="url" type="url" placeholder="https://txtshell-sync.your-name.workers.dev" autocomplete="off" spellcheck="false" />
       <input class="vault-input" data-field="token" type="text" placeholder="Auth token" autocomplete="off" spellcheck="false" />
       <button class="vault-button" type="button" data-action="submit">Save</button>
       <button class="vault-link" type="button" data-action="cancel">Cancel</button>
@@ -6810,6 +6854,11 @@ function renderSyncSetupCard() {
 }
 
 async function handleSyncSetupSubmit(workerUrl, authToken) {
+  // Another Worker: what this browser knew about the old one (generation, merge base) says nothing
+  // about the new one, whose first push is checked afresh (M2).
+  const previousUrl = normalizeWorkerUrl(await getMeta(SYNC_WORKER_URL_KEY));
+  if (previousUrl !== workerUrl) await clearSyncState();
+  selfHostedProbedUrl = null;
   await saveMetaBatch([
     [SYNC_WORKER_URL_KEY, workerUrl],
     [SYNC_AUTH_TOKEN_KEY, authToken],
@@ -6833,9 +6882,18 @@ async function handleSyncSetupSubmit(workerUrl, authToken) {
     composerHint.textContent = `Sync failed — ${describeSyncError(result.reason)}`;
     return;
   }
-  if (result.status === "conflict") {
-    composerHint.textContent = "Cloud has other changes — choose on the card";
+  if (result.status === "cloud-taken") {
+    composerHint.textContent = "Your Worker already has notes — see the card.";
     return;
+  }
+  if (result.status === "conflict") {
+    // A 412 (another browser uploaded first): the pull that follows merges and says what it did.
+    if (state.vaultView === "key-mismatch") return; // its card speaks
+    composerHint.textContent = "Checking the copy on your Worker…";
+    return;
+  }
+  if (result.status === "merged" && composerHint.textContent !== "Syncing…") {
+    return; // the merge's own hint ("Synced · …", "Already up to date …") stands
   }
   if (result.status === "skipped") {
     // Config saved, nothing pushed yet: vault locked, an upload already in flight,
@@ -7049,8 +7107,10 @@ async function fetchAndDecryptBlocksOnce() {
       return { empty: false, upToDate: true, generation: known };
     }
     if (response.status === 404) {
-      if (isCentral() || known !== null) {
-        void recordSyncedGeneration(0); // an empty cloud: the next push is a first upload
+      // A Worker that speaks generations says so even here (X-Blob-Generation: 0, exposed to the
+      // page); one from before conditional PUT doesn't, and is never sent a conditional header.
+      if (isCentral() || known !== null || response.headers.get("x-blob-generation") !== null) {
+        await recordSyncedGeneration(0); // an empty cloud: the next push is a first upload
       }
       return { empty: true, generation: 0 };
     }
@@ -7077,6 +7137,13 @@ async function fetchAndDecryptBlocksOnce() {
     window.clearTimeout(timeout);
   }
 
+  // A 0-byte blob holds nobody's notes (ciphertext is at least IV + tag = 28 bytes): it is what
+  // txtshell-sync's README smoke test leaves behind. An empty cloud, at the generation it carries.
+  if (buffer.byteLength === 0 && !isCentral()) {
+    if (generation !== null) await recordSyncedGeneration(generation);
+    return { empty: true, generation };
+  }
+
   // The Worker stores the raw bytes of base64(IV(12) || ct+tag); re-encode to base64
   // so decryptCiphertext can split the IV prefix — the exact inverse of flushCloudSync.
   let blocksJson;
@@ -7085,7 +7152,9 @@ async function fetchAndDecryptBlocksOnce() {
     blocksJson = await decryptCiphertext(base64Blob, state.encryption.masterKey);
   } catch (error) {
     console.warn("[txtshell] cloud blocks decrypt failed", error);
-    throw new Error("decrypt");
+    const decryptError = new Error("decrypt");
+    decryptError.generation = generation; // what a Replace may overwrite, and nothing newer
+    throw decryptError;
   }
 
   let entries;
@@ -7409,10 +7478,13 @@ function newestEntryStamp(entries) {
 
 // Manual fetch. Requires an unlocked vault. Compares the cloud blob to local and
 // either no-ops ("up to date") or raises the conflict card.
-async function beginPull({ quiet = false } = {}) {
+// Returns what it found, for flushCloudSync's first-push check: "empty" | "up-to-date" | "merged" |
+// "cloud-taken" | "key-mismatch" | "error-<reason>" | "locked". `firstPush`: that check is asking;
+// an empty cloud then says nothing (the push that follows reports).
+async function beginPull({ quiet = false, firstPush = false } = {}) {
   if (!(state.encryption.enabled && state.encryption.unlocked && state.encryption.masterKey)) {
     if (!quiet) composerHint.textContent = "Unlock your notes to pull.";
-    return;
+    return "locked";
   }
   if (!quiet) composerHint.textContent = "Pulling…";
   lastPullStartedAt = Date.now();
@@ -7425,7 +7497,7 @@ async function beginPull({ quiet = false } = {}) {
       state.central.firstJoin = false;
       composerHint.textContent = "Already up to date.";
       await pushIfAhead();
-      return;
+      return "up-to-date";
     }
     // A first join that needs no card says what happened (dev walk, 2026-10-13).
     const joining = isCentral() && state.central.firstJoin;
@@ -7433,10 +7505,12 @@ async function beginPull({ quiet = false } = {}) {
       state.central.firstJoin = false;
       void clearSyncedBase();
       if (joining && state.entries.length > 0) scheduleCloudSync(); // the cloud's first copy is this browser's
-      composerHint.textContent = joining && state.entries.length > 0
-        ? `Sync is on — your ${pluralCount(state.entries.length, "note")} ${state.entries.length === 1 ? "is" : "are"} now in the cloud.`
-        : "Cloud is empty — nothing to pull.";
-      return;
+      if (!firstPush) {
+        composerHint.textContent = joining && state.entries.length > 0
+          ? `Sync is on — your ${pluralCount(state.entries.length, "note")} ${state.entries.length === 1 ? "is" : "are"} now in the cloud.`
+          : "Cloud is empty — nothing to pull.";
+      }
+      return "empty";
     }
     const reconciled = await reconcileCloudEntries(result.entries);
     if (entriesDiffer(reconciled.cloud, reconciled.local) && joining) {
@@ -7458,16 +7532,25 @@ async function beginPull({ quiet = false } = {}) {
     if (reconcileWantsPush(reconciled)) {
       scheduleCloudSync();
     }
+    return "merged";
   } catch (error) {
+    // A self-hosted browser that has never synced with this Worker, meeting notes its key can't
+    // open: they are another browser's (M2). Nothing was uploaded; the card says so.
+    if (error?.message === "decrypt" && !isCentral() && await neverSyncedWithWorker()) {
+      setSyncStatus("push-cloud-taken");
+      showSyncCloudTaken(error.generation ?? null);
+      return "cloud-taken";
+    }
     setPullStatusFromError(error);
     // A key mismatch can't be resolved by "Replace with cloud" (we can't decrypt the
     // cloud copy at all), so it gets its own dedicated card rather than the hint or
     // the pull-conflict card. Only on an EXPLICIT pull — never mid-session.
     if (error?.message === "decrypt") {
-      showKeyMismatch();
-      return;
+      showKeyMismatch(error.generation ?? null);
+      return "key-mismatch";
     }
-    composerHint.textContent = pullErrorMessage(error);
+    if (!firstPush) composerHint.textContent = pullErrorMessage(error);
+    return `error-${error?.message === "auth" ? "auth" : /^(http-\d+|timeout|too-large)$/.test(error?.message || "") ? error.message : "network"}`;
   } finally {
     pullHoldDepth--;
     releaseDeferredPush(); // no-op if the conflict card is now holding
@@ -8079,9 +8162,20 @@ async function applyCloudReplaceLocal(cloudEntries) {
     : replaced;
 }
 
-function showKeyMismatch() {
+function showKeyMismatch(cloudGeneration = null) {
+  state.vaultPending = { cloudGeneration };
   state.vaultView = "key-mismatch";
   renderVault();
+}
+
+// True when this self-hosted browser has never completed a sync with its Worker: no merge base
+// (recorded by every successful push or pull, cleared when the Worker is changed or found empty).
+async function neverSyncedWithWorker() {
+  try {
+    return !(await getMeta(SYNC_BASE_HASH_KEY));
+  } catch {
+    return false;
+  }
 }
 
 // Dedicated resolution card for the key-mismatch dead-end: the cloud blob was encrypted
@@ -8118,8 +8212,9 @@ function renderKeyMismatchCard() {
     replaceButton.disabled = true;
     errorLine.hidden = true;
     // Overwrite the cloud blob with this device's data, re-encrypted under this
-    // device's key. flushCloudSync drives the ambient indicator on every exit path.
-    const result = await flushCloudSync();
+    // device's key — the copy this card saw and nothing newer (a stale generation used
+    // to 412 into this card again). flushCloudSync drives the ambient indicator.
+    const result = await flushCloudSync({ replaceGeneration: state.vaultPending?.cloudGeneration ?? null });
     if (result.status === "ok") {
       exitVaultToNormal();
       composerHint.textContent = "Replaced cloud with this device's data.";
@@ -8135,6 +8230,102 @@ function renderKeyMismatchCard() {
   });
 
   window.requestAnimationFrame(() => keepButton.focus());
+}
+
+// M2 (public repos audit, 2026-12-18): this browser has never synced with its self-hosted Worker,
+// and the Worker holds notes under another key — another browser's. Nothing was uploaded. Pushes
+// are held while it shows (PUSH_HOLD_VIEWS); no Esc, no Cancel: it stays until one choice is made.
+function showSyncCloudTaken(cloudGeneration = null) {
+  state.vaultPending = { cloudGeneration };
+  state.vaultView = "sync-cloud-taken";
+  renderVault();
+}
+
+const SYNC_GUIDE_CONNECT_URL = "https://github.com/gitkvn/txtshell-sync#connect-txtshell";
+
+function renderSyncCloudTakenCard() {
+  vaultOverlay.innerHTML = `
+    <div class="vault-card">
+      ${LOCK_ICON_SVG}
+      <p class="vault-title">Your Worker already has notes</p>
+      <p class="vault-subtitle">They were saved from another browser with a different key, so this browser can't open them. Nothing was uploaded: the notes here and the notes on your Worker are both untouched.</p>
+      <p class="vault-subtitle">To sync this browser with them, pair it from the browser that has them: /mirror there, /port here. /port only pairs a browser with no notes yet. <a href="${SYNC_GUIDE_CONNECT_URL}" target="_blank" rel="noopener noreferrer">The guide</a> shows how to bring these notes along.</p>
+      <p class="vault-error" hidden></p>
+      <button class="vault-button" type="button" data-action="stop">Stop syncing this browser</button>
+      <p class="wipe-warning">Replacing deletes the notes on your Worker. The browser that saved them keeps its own copy, but stops syncing until you pair it again.</p>
+      <button class="vault-button secondary" type="button" data-action="replace">Replace the Worker's notes with this browser's</button>
+    </div>
+  `;
+  const errorLine = vaultOverlay.querySelector(".vault-error");
+  const stopButton = vaultOverlay.querySelector('[data-action="stop"]');
+  const replaceButton = vaultOverlay.querySelector('[data-action="replace"]');
+  const busy = (on) => { stopButton.disabled = on; replaceButton.disabled = on; };
+
+  stopButton.addEventListener("click", async () => {
+    busy(true);
+    try {
+      await stopSelfHostedSync();
+    } catch (error) {
+      console.warn("[txtshell] couldn't stop sync", error);
+      busy(false);
+      return;
+    }
+    exitVaultToNormal();
+    composerHint.textContent = "Sync is off on this browser. Your notes here are unchanged.";
+  });
+
+  replaceButton.addEventListener("click", async () => {
+    busy(true);
+    errorLine.hidden = true;
+    const result = await flushCloudSync({ replaceGeneration: state.vaultPending?.cloudGeneration ?? null });
+    if (result.status === "ok") {
+      exitVaultToNormal();
+      composerHint.textContent = "Replaced the Worker's notes with this browser's.";
+      return;
+    }
+    if (result.status === "conflict") {
+      // Look again, so a second Replace is conditional on what is there now.
+      const now = await readCloudGeneration().catch(() => undefined);
+      if (now !== undefined && state.vaultPending) state.vaultPending.cloudGeneration = now;
+      errorLine.textContent = "The notes on your Worker just changed. Try again.";
+    } else if (result.status === "auth") {
+      errorLine.textContent = "Couldn't replace them — the token was refused. Check /sync setup.";
+    } else {
+      errorLine.textContent = "Couldn't reach your Worker. Try again.";
+    }
+    errorLine.hidden = false;
+    busy(false);
+  });
+
+  window.requestAnimationFrame(() => stopButton.focus());
+}
+
+// "Stop syncing this browser": forget the self-hosted Worker here (URL, token, generation, merge
+// base). Notes stay; nothing is sent anywhere.
+async function stopSelfHostedSync() {
+  if (cloudSyncTimer !== null) {
+    window.clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+  cloudSyncDeferred = false;
+  await Promise.all([deleteMeta(SYNC_WORKER_URL_KEY), deleteMeta(SYNC_AUTH_TOKEN_KEY)]);
+  await clearSyncState();
+  selfHostedProbedUrl = null;
+  syncIndicatorState = "idle";
+  lastFailureReason = null;
+  await refreshSyncDoor();
+}
+
+// The generation the self-hosted Worker holds now (a GET; the body is discarded), or null if it
+// sends none.
+async function readCloudGeneration() {
+  const { workerUrl, authToken } = await getSyncConfig();
+  const url = normalizeWorkerUrl(workerUrl);
+  if (!url || !authToken) return null;
+  const response = await fetch(`${url}/v1/blocks`, { method: "GET", headers: { Authorization: `Bearer ${authToken}` } });
+  if (response.status === 404) return response.headers.get("x-blob-generation") !== null ? 0 : null;
+  void response.body?.cancel();
+  return generationFromResponse(response);
 }
 
 function renderPortPasteCard() {

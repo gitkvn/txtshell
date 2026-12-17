@@ -3087,10 +3087,6 @@ body[data-theme="dark"] .ex {
   animation-name: ex-cr1;
 }
 
-.ex .ex-ph {
-  color: var(--muted);
-}
-
 .ex .ex-saved {
   margin-top: calc(1.6 * var(--u));
   opacity: 0;
@@ -3575,7 +3571,7 @@ body[data-theme="dark"] .ex {
 @keyframes ex-cr1 { 0%, 0.67% { opacity: 0 } 1%, 10.67% { opacity: 1 } 11%, 100% { opacity: 0 } }
 @keyframes ex-sv1 { 0%, 11% { opacity: 0; transform: translateY(calc(-2 * var(--u))) } 12.33%, 100% { opacity: 1; transform: translateY(0) } }
 @keyframes ex-ty1x { 0%, 11% { opacity: 1 } 11.67%, 100% { opacity: 0 } }
-@keyframes ex-ty2 { 0% { width: 0 } 22.33% { width: 0; animation-timing-function: steps(4, end) } 24.33%, 100% { width: 4ch } }
+@keyframes ex-ty2 { 0% { width: 0 } 22.33% { width: 0; animation-timing-function: steps(6, end) } 24.33%, 100% { width: 6ch } }
 @keyframes ex-dim { 0%, 25% { opacity: 1; max-height: calc(6 * var(--u)) } 25.83%, 100% { opacity: 0; max-height: 0; margin: 0; padding-block: 0; border-width: 0 } }
 @keyframes ex-hit { 0%, 24.83% { opacity: 0 } 25.33%, 100% { opacity: 1 } }
 /* scene 3: the toolbar icon is clicked, the popup opens, the note is typed, Grab current page, Save */

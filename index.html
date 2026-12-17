@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="./logo-shell.svg" />
     <!-- Bump ?v= on every deploy that changes the file — index.html is no-cache,
          so a new URL forces browsers past any stale cached copy. -->
-    <link rel="stylesheet" href="./styles.css?v=20261217-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261218-1" />
     <!-- Decides before first paint whether the first-visit intro overlay shows,
          so neither first-timers nor returning users see a flash. -->
     <script src="./intro-boot.js?v=20260822-1"></script>
@@ -146,7 +146,7 @@
         <section id="aboutGuide" class="quick-reference qr-guide" hidden>
           <div class="qr-group">
             <p class="qr-title">What is txtshell?</p>
-            <p>A fast, local-first text editor. Everything stays on your device — no accounts, no cloud, no tracking. Just type and save.</p>
+            <p>A fast, local-first notes app. Your notes live on your device: no account needed, no tracking. Sync is optional and end-to-end encrypted. Just type and save.</p>
           </div>
           <div class="qr-group">
             <p class="qr-title">The core loop</p>
@@ -328,7 +328,7 @@
             <h2 class="ex-h ex-h5">Your notes. Instant, private, right in your browser.</h2>
           </div>
           <div class="ex-stage">
-            <div class="ex-fr" role="img" aria-label="Open a tab and type: the note is saved instantly. Search is instant because notes live in your browser. On any web page, click the Txtshell extension, type a thought, attach the page's title and address, and save it. Notes are private by default, locked with a key only you hold, even when they sync to your phone.">
+            <div class="ex-fr" role="img" aria-label="Open a tab and type: the note is saved instantly. Search is instant because notes live in your browser: type a word and two slashes, like gift//, and the matching notes appear. On any web page, click the Txtshell extension, type a thought, attach the page's title and address, and save it. Notes are private by default, locked with a key only you hold, even when they sync to your phone.">
               <div class="ex-tabs">
                 <div class="ex-tab ex-t1"><i></i><svg class="ex-logo" aria-hidden="true"><use href="#exLogo"/></svg>txtshell</div>
                 <div class="ex-tab ex-t2"><i></i>How to keep your sourdough alive</div>
@@ -343,7 +343,7 @@
                   <div class="ex-saved"><div class="ex-k"><span>Today, 9:41</span><b>Saved · just now</b></div><div class="ex-box">Idea: a workshop for first-time founders</div></div>
                 </div>
                 <div class="ex-g ex-g2">
-                  <div class="ex-box"><span class="ex-ph">/search </span><span class="ex-typed ex-ty2">gift</span></div>
+                  <div class="ex-box"><span class="ex-typed ex-ty2">gift//</span></div>
                   <ul class="ex-list"><li class="ex-m"><mark>Gift</mark> ideas for Mum's 60th</li><li class="ex-d">Book list for the holidays</li><li class="ex-m"><mark>Gift</mark> for Arjun — that blue notebook</li><li class="ex-d">Call the plumber on Tuesday</li><li class="ex-d">Team offsite: agenda draft</li></ul>
                   <div class="ex-found">2 notes found, instantly.</div>
                 </div>
@@ -393,7 +393,7 @@
           </div>
           <div class="ex-static">
             <h2>Your notes. Instant, private, right in your browser.</h2>
-            <p>Open a tab and type: it's saved instantly. Your notes live in your browser, so search is instant. On any page, click the Txtshell extension, type a thought and save it with the page's title and address. Private by default, locked with a key only you hold, even when they sync to your phone.</p>
+            <p>Open a tab and type: it's saved instantly. Your notes live in your browser, so search is instant: type a word and //. On any page, click the Txtshell extension, type a thought and save it with the page's title and address. Private by default, locked with a key only you hold, even when they sync to your phone.</p>
           </div>
         </section>
 
@@ -407,7 +407,7 @@
             </div>
             <div class="intro-strip-cell">
               <p class="intro-k">keyboard-driven</p>
-              <p class="intro-v">Slash commands do everything — <span style="font-family:var(--font-mono)">/w</span> for this week, <span style="font-family:var(--font-mono)">/search</span>, <span style="font-family:var(--font-mono)">/font</span>. No menus to hunt.</p>
+              <p class="intro-v">Slash commands do everything — <span style="font-family:var(--font-mono)">/w</span> for this week, <span style="font-family:var(--font-mono)">/pin</span>, <span style="font-family:var(--font-mono)">/font</span>. Type a word and <span style="font-family:var(--font-mono)">//</span> to search. No menus to hunt.</p>
             </div>
             <div class="intro-strip-cell">
               <p class="intro-k">just text</p>
@@ -429,8 +429,8 @@
             <div class="intro-tier">
               <div class="intro-tier-num">02</div>
               <h3>Self-host sync</h3>
-              <p>Sync across devices on your own cloud account. Everything managed by you.</p>
-              <div class="intro-tier-price">Free · your infrastructure</div>
+              <p>Sync through a small Worker on your own Cloudflare account. You deploy it and hold the keys.</p>
+              <div class="intro-tier-price">Free on Cloudflare's free tier</div>
             </div>
             <div class="intro-tier">
               <div class="intro-tier-num">03</div>
@@ -484,7 +484,7 @@
     <script src="./qrcode.js" integrity="sha384-74+AUd6tbAWrmm+GTFCXAWWFlqfuBEui1i9+CR7l70syLHvWFw8UwtK7zdW19BZI" crossorigin="anonymous"></script>
     <script src="./bip39-english.js?v=20261008-1"></script>
     <script src="./central.js?v=20261101-2"></script>
-    <script src="./app.js?v=20261217-1"></script>
+    <script src="./app.js?v=20261218-1"></script>
     <script src="./explainer.js?v=20261217-1" defer></script>
   </body>
 </html>
