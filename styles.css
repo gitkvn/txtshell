@@ -2821,3 +2821,785 @@ body:has(.sym-palette:not([hidden])) .status-toast {
   margin: 0;
   padding: 0;
 }
+
+/* ============================================================
+   HOMEPAGE EXPLAINER (.ex, in #introOverlay between the hero and
+   "the experience"). Ported from txtshellnotes/drafts/explainer-prototype.html
+   (approved 2026-12-17); scene 3 shows the real Txtshell Capture popup (a typed
+   note, Grab current page, Save), not a highlighted selection, until the
+   extension can capture selected text. Every selector is scoped under .ex and
+   every class and keyframe is ex- prefixed, so nothing reaches the app.
+   explainer.js plays it once (.is-playing) while at least half of it is in
+   view and the tab is visible; it holds on the end card, then Replay.
+   Sizes are in --u = 1% of the explainer's width (container query units).
+   ============================================================ */
+
+.ex {
+  --ex-T: 30s;
+  --chrome: #ece8df;
+  --hi: #ffe58a;
+  --tile: #f4f1ea;
+  --tileink: #1e1e1e;
+  container-type: inline-size;
+  container-name: ex;
+  padding-top: var(--intro-s5);
+  font-family: var(--font-sans);
+}
+
+body[data-theme="dark"] .ex {
+  --chrome: #202020;
+  --hi: #6b5a12;
+  --tile: #262626;
+  --tileink: #f3f0e8;
+}
+
+.ex *,
+.ex *::before {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* --- the headlines above the stage, in the hero's mono style --- */
+.ex .ex-caps {
+  position: relative;
+  min-height: 3.4em;
+  margin: 0 0 16px;
+  font-family: var(--font-mono);
+  font-size: clamp(18px, 2.6cqw, 24px);
+  line-height: 1.3;
+}
+
+.ex .ex-h {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  opacity: 0;
+}
+
+/* --- timing: one 30 s run, paused until explainer.js says play --- */
+.ex .ex-stage *,
+.ex .ex-stage *::before,
+.ex .ex-h {
+  animation-duration: var(--ex-T);
+  animation-iteration-count: 1;
+  animation-timing-function: ease;
+  animation-fill-mode: both;
+  animation-play-state: paused;
+}
+
+.ex.is-playing .ex-stage *,
+.ex.is-playing .ex-stage *::before,
+.ex.is-playing .ex-h {
+  animation-play-state: running;
+}
+
+.ex:not(.is-armed) .ex-stage *,
+.ex:not(.is-armed) .ex-stage *::before,
+.ex:not(.is-armed) .ex-h,
+.ex.is-reset .ex-stage *,
+.ex.is-reset .ex-stage *::before,
+.ex.is-reset .ex-h {
+  animation-name: none !important;
+}
+
+/* Until explainer.js arms it (after the first paint, so the homepage's first paint doesn't wait on ~70
+   animations), the stage shows the opening frame from these base styles: the txtshell tab, its address,
+   scene 1 and the first headline. Once armed, each animation's 0% keyframe takes over (fill-mode both). */
+.ex:not(.is-armed) .ex-t1 i,
+.ex:not(.is-armed) .ex-u1,
+.ex:not(.is-armed) .ex-g1,
+.ex:not(.is-armed) .ex-h1 {
+  opacity: 1;
+}
+
+.ex .ex-h1 { animation-name: ex-h1; }
+.ex .ex-h2 { animation-name: ex-h2; }
+.ex .ex-h3 { animation-name: ex-h3; }
+.ex .ex-h4 { animation-name: ex-h4; }
+.ex .ex-h5 { animation-name: ex-h5; }
+
+/* --- the stage and the browser frame --- */
+.ex .ex-stage {
+  --u: 1cqw;
+  position: relative;
+  height: calc(42 * var(--u));
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  color: var(--ink);
+  line-height: 1.55;
+  /* Off-screen (phones, short windows), its rendering is skipped until it's near the viewport. */
+  content-visibility: auto;
+}
+
+.ex .ex-logo {
+  fill: var(--tile);
+  stroke: var(--tileink);
+}
+
+.ex .ex-fr {
+  position: absolute;
+  left: calc(4 * var(--u));
+  top: calc(1.5 * var(--u));
+  width: calc(92 * var(--u));
+  height: calc(39 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(1.4 * var(--u));
+  background: var(--bg);
+  overflow: hidden;
+  box-shadow: 0 calc(1.4 * var(--u)) calc(3 * var(--u)) calc(-1.6 * var(--u)) rgb(0 0 0 / 0.25);
+  animation-name: ex-frame;
+}
+
+.ex .ex-tabs {
+  display: flex;
+  gap: calc(0.6 * var(--u));
+  padding: calc(0.8 * var(--u)) calc(1.4 * var(--u)) 0;
+  background: var(--chrome);
+  height: calc(3.8 * var(--u));
+}
+
+.ex .ex-tab {
+  position: relative;
+  z-index: 0;
+  width: calc(20 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(0.7 * var(--u));
+  padding: 0 calc(1.2 * var(--u));
+  border-radius: calc(1 * var(--u)) calc(1 * var(--u)) 0 0;
+  font-size: calc(1.4 * var(--u));
+  line-height: calc(3 * var(--u));
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex .ex-tab svg {
+  width: calc(1.6 * var(--u));
+  height: calc(1.6 * var(--u));
+  flex: none;
+}
+
+.ex .ex-tab i {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg);
+  border-radius: inherit;
+  opacity: 0;
+}
+
+.ex .ex-t1 i { animation-name: ex-tab1; }
+.ex .ex-t2 i { animation-name: ex-tab2; }
+
+.ex .ex-addr {
+  display: flex;
+  align-items: center;
+  gap: calc(1.2 * var(--u));
+  padding: calc(0.8 * var(--u)) calc(1.4 * var(--u));
+  border-bottom: 1px solid var(--line);
+}
+
+.ex .ex-url {
+  flex: 1;
+  position: relative;
+  height: calc(2.8 * var(--u));
+  padding: 0 calc(1.6 * var(--u));
+  border-radius: calc(9 * var(--u));
+  background: var(--chrome);
+  font-size: calc(1.4 * var(--u));
+  line-height: calc(2.8 * var(--u));
+  color: var(--muted);
+}
+
+.ex .ex-url span {
+  position: absolute;
+  left: calc(1.6 * var(--u));
+  opacity: 0;
+}
+
+.ex .ex-u1 { animation-name: ex-ad1; }
+.ex .ex-u2 { animation-name: ex-ad2; }
+
+.ex .ex-ext {
+  width: calc(2.6 * var(--u));
+  height: calc(2.6 * var(--u));
+  animation-name: ex-pulse;
+}
+
+.ex .ex-ext svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ex .ex-ct {
+  position: relative;
+  height: calc(31 * var(--u));
+}
+
+.ex .ex-g {
+  position: absolute;
+  inset: 0;
+  padding: calc(2.4 * var(--u)) calc(3 * var(--u));
+  opacity: 0;
+}
+
+.ex .ex-g1 { animation-name: ex-g1; }
+.ex .ex-g2 { animation-name: ex-g2; }
+.ex .ex-g3 { animation-name: ex-g3; }
+.ex .ex-g4 { animation-name: ex-g4; }
+.ex .ex-g5 { animation-name: ex-g5; }
+
+/* --- scene 1: type, saved --- */
+.ex .ex-box {
+  border: 1px solid var(--line);
+  border-radius: calc(1.2 * var(--u));
+  background: var(--paper);
+  padding: calc(1.6 * var(--u)) calc(1.8 * var(--u));
+  font: calc(2.2 * var(--u)) / 1.4 var(--font-mono);
+}
+
+.ex .ex-typed {
+  display: inline-block;
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.ex .ex-ty1 { animation-name: ex-ty1, ex-ty1x; }
+.ex .ex-ty2 { animation-name: ex-ty2; }
+
+.ex .ex-caret {
+  display: inline-block;
+  width: calc(0.22 * var(--u));
+  height: calc(2.6 * var(--u));
+  background: var(--accent);
+  vertical-align: bottom;
+  opacity: 0;
+  animation-name: ex-cr1;
+}
+
+.ex .ex-ph {
+  color: var(--muted);
+}
+
+.ex .ex-saved {
+  margin-top: calc(1.6 * var(--u));
+  opacity: 0;
+  animation-name: ex-sv1;
+}
+
+.ex .ex-k {
+  display: flex;
+  align-items: center;
+  gap: calc(0.8 * var(--u));
+  margin-bottom: calc(0.6 * var(--u));
+  font-size: calc(1.4 * var(--u));
+  color: var(--muted);
+}
+
+.ex .ex-saved .ex-k {
+  justify-content: space-between;
+}
+
+.ex .ex-saved .ex-k b {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+/* --- scene 2: instant search --- */
+.ex .ex-list {
+  list-style: none;
+  margin: calc(1.4 * var(--u)) 0 0;
+  padding: 0;
+  display: grid;
+  gap: calc(1 * var(--u));
+}
+
+.ex .ex-list.ex-flush {
+  margin-top: 0;
+}
+
+.ex .ex-list li {
+  border: 1px solid var(--line);
+  border-radius: calc(1 * var(--u));
+  background: var(--paper);
+  padding: calc(1 * var(--u)) calc(1.6 * var(--u));
+  font-size: calc(1.9 * var(--u));
+  overflow: hidden;
+}
+
+.ex .ex-list li.ex-d { animation-name: ex-dim; }
+
+.ex .ex-list li.ex-m {
+  position: relative;
+  z-index: 0;
+}
+
+.ex mark {
+  position: relative;
+  background: transparent;
+  color: inherit;
+  border-radius: calc(0.4 * var(--u));
+}
+
+.ex mark::before {
+  content: "";
+  position: absolute;
+  inset: calc(-0.1 * var(--u)) calc(-0.3 * var(--u));
+  z-index: -1;
+  background: var(--hi);
+  border-radius: calc(0.4 * var(--u));
+  opacity: 0;
+  animation-name: ex-hit;
+}
+
+.ex .ex-found {
+  position: absolute;
+  right: calc(4.8 * var(--u));
+  top: calc(4 * var(--u));
+  font-size: calc(1.5 * var(--u));
+  color: var(--ok);
+  font-weight: 600;
+  opacity: 0;
+  animation-name: ex-hit;
+}
+
+/* --- scene 3: a web page, the Txtshell Capture popup, Save --- */
+.ex .ex-art h3 {
+  margin: 0 0 calc(0.6 * var(--u));
+  font-size: calc(2.6 * var(--u));
+  line-height: 1.2;
+}
+
+.ex .ex-by {
+  margin-bottom: calc(1.6 * var(--u));
+  font-size: calc(1.4 * var(--u));
+  color: var(--muted);
+}
+
+.ex .ex-bar {
+  height: calc(1.3 * var(--u));
+  margin: calc(1.1 * var(--u)) 0;
+  border-radius: calc(1 * var(--u));
+  background: var(--line);
+}
+
+.ex .ex-w92 { width: 92%; }
+.ex .ex-w84 { width: 84%; }
+.ex .ex-w88 { width: 88%; }
+.ex .ex-w60 { width: 60%; }
+
+.ex .ex-q {
+  margin: calc(1.2 * var(--u)) 0;
+  font-size: calc(2 * var(--u));
+  line-height: 1.6;
+}
+
+.ex .ex-pop {
+  position: absolute;
+  z-index: 2;
+  right: calc(1.4 * var(--u));
+  top: calc(7.2 * var(--u));
+  width: calc(32 * var(--u));
+  padding: calc(1 * var(--u)) calc(1.2 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(1 * var(--u));
+  background: var(--bg);
+  font-size: calc(1.3 * var(--u));
+  box-shadow: 0 calc(1 * var(--u)) calc(2.4 * var(--u)) calc(-0.8 * var(--u)) rgb(0 0 0 / 0.35);
+  opacity: 0;
+  animation-name: ex-pop;
+}
+
+.ex .ex-pop-k {
+  margin: calc(0.8 * var(--u)) 0 calc(0.4 * var(--u));
+  font-size: calc(1.1 * var(--u));
+  color: var(--muted);
+}
+
+.ex .ex-pop-k:first-child {
+  margin-top: 0;
+}
+
+.ex .ex-pop-f {
+  min-height: calc(2.8 * var(--u));
+  padding: calc(0.6 * var(--u)) calc(0.8 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(0.4 * var(--u));
+  background: var(--paper);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex .ex-pop-note {
+  min-height: calc(4.4 * var(--u));
+  font-family: var(--font-mono);
+}
+
+.ex .ex-ty3 { animation-name: ex-ty3; }
+.ex .ex-cr3 { animation-name: ex-cr3; height: calc(1.8 * var(--u)); }
+
+.ex .ex-fill {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  animation-name: ex-fill;
+}
+
+.ex .ex-pop-b {
+  display: inline-block;
+  margin-top: calc(0.8 * var(--u));
+  padding: calc(0.4 * var(--u)) calc(0.8 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(0.4 * var(--u));
+  font-size: calc(1.2 * var(--u));
+}
+
+.ex .ex-grab { animation-name: ex-grab; }
+
+.ex .ex-pop-row {
+  display: flex;
+  gap: calc(0.8 * var(--u));
+  margin-top: calc(1 * var(--u));
+}
+
+.ex .ex-pop-row span {
+  flex: 1;
+  padding: calc(0.8 * var(--u));
+  border: 1px solid var(--line);
+  border-radius: calc(0.4 * var(--u));
+  background: var(--paper);
+  text-align: center;
+}
+
+.ex .ex-pop-row .ex-save {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+  animation-name: ex-save;
+}
+
+.ex .ex-toast {
+  position: absolute;
+  right: calc(2.4 * var(--u));
+  top: calc(1.4 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(1 * var(--u));
+  padding: calc(1.2 * var(--u)) calc(1.8 * var(--u));
+  border-radius: calc(1.2 * var(--u));
+  background: var(--ink);
+  color: var(--bg);
+  font-size: calc(1.7 * var(--u));
+  font-weight: 600;
+  opacity: 0;
+  box-shadow: 0 calc(1 * var(--u)) calc(2 * var(--u)) calc(-1 * var(--u)) rgb(0 0 0 / 0.4);
+  animation-name: ex-toast;
+}
+
+.ex .ex-toast svg {
+  width: calc(2.4 * var(--u));
+  height: calc(2.4 * var(--u));
+}
+
+/* --- scene 3b: the new note, back in the Txtshell tab --- */
+.ex .ex-list li.ex-nn {
+  max-height: 0;
+  opacity: 0;
+  border-color: var(--accent);
+  animation-name: ex-newn;
+}
+
+.ex .ex-nn small {
+  display: block;
+  margin-top: calc(0.4 * var(--u));
+  font-size: calc(1.35 * var(--u));
+  color: var(--accent);
+}
+
+/* --- scene 4: locked with your key, synced to the phone --- */
+.ex .ex-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(12 * var(--u));
+  height: 100%;
+}
+
+.ex .ex-pane .ex-k {
+  font-size: calc(1.45 * var(--u));
+  margin-bottom: calc(1 * var(--u));
+}
+
+.ex .ex-pane li {
+  font-size: calc(1.7 * var(--u));
+}
+
+.ex .ex-lkp {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.6 * var(--u));
+  color: var(--accent);
+  font-weight: 600;
+  opacity: 0;
+  animation-name: ex-lkd;
+}
+
+.ex .ex-lk {
+  width: calc(1.3 * var(--u));
+  height: calc(1.5 * var(--u));
+}
+
+.ex .ex-phone {
+  opacity: 0;
+  animation-name: ex-phn;
+}
+
+.ex .ex-pkt {
+  --d: calc(20 * var(--u));
+  position: absolute;
+  left: calc(34 * var(--u));
+  top: calc(13 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(0.6 * var(--u));
+  padding: calc(0.7 * var(--u)) calc(1.2 * var(--u));
+  border: 1px solid var(--accent);
+  border-radius: calc(1 * var(--u));
+  background: var(--paper);
+  color: var(--accent);
+  font: calc(1.5 * var(--u)) var(--font-mono);
+  white-space: nowrap;
+  opacity: 0;
+  animation-name: ex-pk;
+}
+
+/* --- the end card: stays once shown; its buttons only exist once visible --- */
+.ex .ex-end {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(2 * var(--u));
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  animation-name: ex-end;
+}
+
+.ex .ex-end svg {
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  opacity: 0;
+  animation-name: ex-e1;
+}
+
+.ex .ex-end p {
+  margin: 0;
+  max-width: calc(60 * var(--u));
+  font-size: calc(2.2 * var(--u));
+  color: var(--muted);
+  opacity: 0;
+  animation-name: ex-e2;
+}
+
+.ex .ex-end a {
+  color: var(--accent);
+}
+
+.ex .ex-cta {
+  opacity: 0;
+  visibility: hidden;
+  animation-name: ex-e3;
+}
+
+.ex .ex-start {
+  padding: calc(1.8 * var(--u)) calc(3 * var(--u));
+  border: none;
+  border-radius: calc(9 * var(--u));
+  background: var(--ink);
+  color: var(--bg);
+  font: 600 calc(2.2 * var(--u)) / 1 var(--font-sans);
+  cursor: pointer;
+}
+
+.ex .ex-start:focus-visible,
+.ex .ex-end a:focus-visible,
+.ex .ex-ctl button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- Pause / Replay --- */
+.ex .ex-ctl {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.ex .ex-ctl button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.ex .ex-ctl button[hidden] {
+  display: none;
+}
+
+.ex .ex-pause::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+}
+
+.ex .ex-pause[aria-pressed="true"]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* --- reduced motion: the words, no animation --- */
+.ex .ex-static {
+  display: none;
+}
+
+.ex .ex-static h2 {
+  margin: 0 0 var(--intro-s2);
+  font-family: var(--font-mono);
+  font-size: var(--intro-section);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.ex .ex-static p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: var(--intro-body);
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ex .ex-caps,
+  .ex .ex-stage,
+  .ex .ex-ctl {
+    display: none;
+  }
+
+  .ex .ex-static {
+    display: block;
+  }
+}
+
+/* --- phones: a taller stage, fewer details --- */
+@container ex (max-width: 600px) {
+  .ex .ex-stage {
+    --u: 1.85cqw;
+    height: calc(46 * var(--u));
+  }
+
+  .ex .ex-fr {
+    left: 3%;
+    width: 94%;
+  }
+
+  .ex .ex-tab {
+    width: calc(15 * var(--u));
+  }
+
+  .ex .ex-panes {
+    gap: calc(3 * var(--u));
+  }
+
+  .ex .ex-pkt,
+  .ex .ex-found,
+  .ex .ex-pane li:nth-child(3) {
+    display: none;
+  }
+
+  .ex .ex-pane .ex-k {
+    flex-wrap: wrap;
+  }
+
+  .ex .ex-pop {
+    width: calc(36 * var(--u));
+  }
+
+  .ex .ex-caps {
+    min-height: 4em;
+  }
+
+  .ex .ex-end p {
+    max-width: calc(44 * var(--u));
+  }
+}
+
+/* --- keyframes (% of 30 s; 1% = 0.3 s) --- */
+@keyframes ex-frame { 0%, 81.33% { opacity: 1 } 83%, 100% { opacity: 0 } }
+@keyframes ex-h1 { 0%, 0.03% { opacity: 0 } 0.67%, 19.67% { opacity: 1 } 20.83%, 100% { opacity: 0 } }
+@keyframes ex-h2 { 0%, 19.5% { opacity: 0 } 20.67%, 40% { opacity: 1 } 41.17%, 100% { opacity: 0 } }
+@keyframes ex-h3 { 0%, 39.83% { opacity: 0 } 41%, 62.67% { opacity: 1 } 63.83%, 100% { opacity: 0 } }
+@keyframes ex-h4 { 0%, 62.5% { opacity: 0 } 63.67%, 81% { opacity: 1 } 82.17%, 100% { opacity: 0 } }
+@keyframes ex-h5 { 0%, 81.67% { opacity: 0 } 83%, 100% { opacity: 1 } }
+@keyframes ex-tab1 { 0%, 40.67% { opacity: 1 } 41.17%, 54.5% { opacity: 0 } 55%, 100% { opacity: 1 } }
+@keyframes ex-tab2 { 0%, 40.67% { opacity: 0 } 41.17%, 54.5% { opacity: 1 } 55%, 100% { opacity: 0 } }
+@keyframes ex-ad1 { 0%, 40.67% { opacity: 1 } 41.17%, 54.5% { opacity: 0 } 55%, 100% { opacity: 1 } }
+@keyframes ex-ad2 { 0%, 40.67% { opacity: 0 } 41.17%, 54.5% { opacity: 1 } 55%, 100% { opacity: 0 } }
+@keyframes ex-g1 { 0%, 20% { opacity: 1 } 21%, 100% { opacity: 0 } }
+@keyframes ex-g2 { 0%, 19.33% { opacity: 0 } 20.33%, 40.67% { opacity: 1 } 41.67%, 100% { opacity: 0 } }
+@keyframes ex-g3 { 0%, 40.5% { opacity: 0 } 41.17%, 54.5% { opacity: 1 } 55.17%, 100% { opacity: 0 } }
+@keyframes ex-g4 { 0%, 54% { opacity: 0 } 55%, 63.33% { opacity: 1 } 64.33%, 100% { opacity: 0 } }
+@keyframes ex-g5 { 0%, 62.67% { opacity: 0 } 63.67%, 81.33% { opacity: 1 } 82.33%, 100% { opacity: 0 } }
+@keyframes ex-ty1 { 0% { width: 0 } 2.33% { width: 0; animation-timing-function: steps(40, end) } 10%, 100% { width: 40ch } }
+@keyframes ex-cr1 { 0%, 0.67% { opacity: 0 } 1%, 10.67% { opacity: 1 } 11%, 100% { opacity: 0 } }
+@keyframes ex-sv1 { 0%, 11% { opacity: 0; transform: translateY(calc(-2 * var(--u))) } 12.33%, 100% { opacity: 1; transform: translateY(0) } }
+@keyframes ex-ty1x { 0%, 11% { opacity: 1 } 11.67%, 100% { opacity: 0 } }
+@keyframes ex-ty2 { 0% { width: 0 } 22.33% { width: 0; animation-timing-function: steps(4, end) } 24.33%, 100% { width: 4ch } }
+@keyframes ex-dim { 0%, 25% { opacity: 1; max-height: calc(6 * var(--u)) } 25.83%, 100% { opacity: 0; max-height: 0; margin: 0; padding-block: 0; border-width: 0 } }
+@keyframes ex-hit { 0%, 24.83% { opacity: 0 } 25.33%, 100% { opacity: 1 } }
+/* scene 3: the toolbar icon is clicked, the popup opens, the note is typed, Grab current page, Save */
+@keyframes ex-pulse { 0%, 42.33% { transform: scale(1) } 43% { transform: scale(1.35) } 43.67% { transform: scale(0.9) } 44%, 100% { transform: scale(1) } }
+@keyframes ex-pop { 0%, 43.67% { opacity: 0; transform: translateY(calc(-1 * var(--u))) } 44.33%, 50.67% { opacity: 1; transform: translateY(0) } 51.33%, 100% { opacity: 0; transform: translateY(0) } }
+@keyframes ex-cr3 { 0%, 44.33% { opacity: 0 } 44.5%, 48% { opacity: 1 } 48.17%, 100% { opacity: 0 } }
+@keyframes ex-ty3 { 0% { width: 0 } 44.67% { width: 0; animation-timing-function: steps(24, end) } 47.67%, 100% { width: 24ch } }
+@keyframes ex-grab { 0%, 48% { transform: scale(1); background: transparent } 48.33% { transform: scale(0.92); background: var(--line) } 48.67%, 100% { transform: scale(1); background: transparent } }
+@keyframes ex-fill { 0%, 48.5% { opacity: 0 } 49%, 100% { opacity: 1 } }
+@keyframes ex-save { 0%, 49.67% { transform: scale(1) } 50% { transform: scale(0.92) } 50.33%, 100% { transform: scale(1) } }
+@keyframes ex-toast { 0%, 51% { opacity: 0 } 51.67%, 54% { opacity: 1 } 54.67%, 100% { opacity: 0 } }
+@keyframes ex-newn { 0%, 56.33% { opacity: 0; max-height: 0 } 58%, 100% { opacity: 1; max-height: calc(12 * var(--u)) } }
+@keyframes ex-pk { 0%, 67.67% { opacity: 0; transform: translateX(0) } 68.33% { opacity: 1; transform: translateX(0) } 73.33% { opacity: 1; transform: translateX(var(--d)) } 74%, 100% { opacity: 0; transform: translateX(var(--d)) } }
+@keyframes ex-phn { 0%, 72.67% { opacity: 0 } 73.67%, 100% { opacity: 1 } }
+@keyframes ex-lkd { 0%, 65% { opacity: 0 } 66%, 100% { opacity: 1 } }
+/* the end card: in, and it stays (played once, then Replay) */
+@keyframes ex-end { 0%, 80.33% { opacity: 0; visibility: hidden } 80.34% { visibility: visible } 82%, 100% { opacity: 1; visibility: visible } }
+@keyframes ex-e1 { 0%, 81.67% { opacity: 0 } 83%, 100% { opacity: 1 } }
+@keyframes ex-e2 { 0%, 84% { opacity: 0 } 85.33%, 100% { opacity: 1 } }
+@keyframes ex-e3 { 0%, 86.33% { opacity: 0; visibility: hidden } 86.34% { visibility: visible } 87.67%, 100% { opacity: 1; visibility: visible } }
+
+.ex .ex-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}

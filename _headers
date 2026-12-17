@@ -20,3 +20,6 @@
 
 /theme-boot.js
   Cache-Control: no-cache
+
+/explainer.js
+  Cache-Control: no-cache

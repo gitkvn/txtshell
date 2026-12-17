@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="./logo-shell.svg" />
     <!-- Bump ?v= on every deploy that changes the file — index.html is no-cache,
          so a new URL forces browsers past any stale cached copy. -->
-    <link rel="stylesheet" href="./styles.css?v=20261026-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261217-1" />
     <!-- Decides before first paint whether the first-visit intro overlay shows,
          so neither first-timers nor returning users see a flash. -->
     <script src="./intro-boot.js?v=20260822-1"></script>
@@ -316,20 +316,86 @@
           </div>
         </section>
 
-        <div class="intro-strip">
-          <div class="intro-strip-cell">
-            <p class="intro-k">where notes live</p>
-            <p class="intro-v">In your browser, encrypted when you choose. Not on a server first — so every keystroke, search, and save is instant.</p>
+        <!-- The explainer (styles.css "HOMEPAGE EXPLAINER", explainer.js): a 30-second animation that plays
+             once while in view, then holds on its end card. Reduced motion shows .ex-static instead. -->
+        <section class="ex" aria-label="Why Txtshell, a short animation">
+          <svg class="ex-defs" width="0" height="0" aria-hidden="true" focusable="false"><symbol id="exLogo" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" stroke="none"/><g fill="none" stroke-width="4.5" stroke-linecap="round"><line x1="36" y1="40" x2="92" y2="40"/><line x1="40" y1="52" x2="88" y2="52"/><line x1="44" y1="64" x2="84" y2="64"/><line x1="48" y1="76" x2="80" y2="76"/><line x1="52" y1="88" x2="76" y2="88"/></g></symbol><symbol id="exLock" viewBox="0 0 16 18"><rect x="2" y="8" width="12" height="9" rx="2" fill="currentColor"/><path d="M5 8V5.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="2"/></symbol></svg>
+          <div class="ex-caps" aria-hidden="true">
+            <h2 class="ex-h ex-h1">Something on your mind? Open a tab and type.</h2>
+            <h2 class="ex-h ex-h2">No spinners. Your notes live right in your browser, so search is instant.</h2>
+            <h2 class="ex-h ex-h3">Found something worth keeping? Save it from any page in one click.</h2>
+            <h2 class="ex-h ex-h4">Private by default. Locked with a key only you hold.</h2>
+            <h2 class="ex-h ex-h5">Your notes. Instant, private, right in your browser.</h2>
           </div>
-          <div class="intro-strip-cell">
-            <p class="intro-k">who holds the key</p>
-            <p class="intro-v">Only your device. Made from your passphrase or your device's sign-in, never uploaded, never ours to hold.</p>
+          <div class="ex-stage">
+            <div class="ex-fr" role="img" aria-label="Open a tab and type: the note is saved instantly. Search is instant because notes live in your browser. On any web page, click the Txtshell extension, type a thought, attach the page's title and address, and save it. Notes are private by default, locked with a key only you hold, even when they sync to your phone.">
+              <div class="ex-tabs">
+                <div class="ex-tab ex-t1"><i></i><svg class="ex-logo" aria-hidden="true"><use href="#exLogo"/></svg>txtshell</div>
+                <div class="ex-tab ex-t2"><i></i>How to keep your sourdough alive</div>
+              </div>
+              <div class="ex-addr">
+                <div class="ex-url"><span class="ex-u1">txtshell.com</span><span class="ex-u2">bakingnotes.example/sourdough-holiday</span></div>
+                <div class="ex-ext"><svg class="ex-logo" aria-hidden="true"><use href="#exLogo"/></svg></div>
+              </div>
+              <div class="ex-ct">
+                <div class="ex-g ex-g1">
+                  <div class="ex-box"><span class="ex-typed ex-ty1">Idea: a workshop for first-time founders</span><span class="ex-caret"></span></div>
+                  <div class="ex-saved"><div class="ex-k"><span>Today, 9:41</span><b>Saved · just now</b></div><div class="ex-box">Idea: a workshop for first-time founders</div></div>
+                </div>
+                <div class="ex-g ex-g2">
+                  <div class="ex-box"><span class="ex-ph">/search </span><span class="ex-typed ex-ty2">gift</span></div>
+                  <ul class="ex-list"><li class="ex-m"><mark>Gift</mark> ideas for Mum's 60th</li><li class="ex-d">Book list for the holidays</li><li class="ex-m"><mark>Gift</mark> for Arjun — that blue notebook</li><li class="ex-d">Call the plumber on Tuesday</li><li class="ex-d">Team offsite: agenda draft</li></ul>
+                  <div class="ex-found">2 notes found, instantly.</div>
+                </div>
+                <div class="ex-g ex-g3 ex-art">
+                  <h3>How to keep your sourdough alive on holiday</h3>
+                  <div class="ex-by">bakingnotes.example</div>
+                  <div class="ex-bar ex-w92"></div><div class="ex-bar ex-w84"></div>
+                  <p class="ex-q">Feed the starter, then refrigerate it: it keeps for two weeks.</p>
+                  <div class="ex-bar ex-w88"></div><div class="ex-bar ex-w60"></div>
+                  <div class="ex-toast"><svg class="ex-logo" aria-hidden="true"><use href="#exLogo"/></svg>Saved to Txtshell</div>
+                </div>
+                <div class="ex-g ex-g4">
+                  <ul class="ex-list ex-flush">
+                    <li class="ex-nn">Try this before the trip<small>From: How to keep your sourdough alive · bakingnotes.example</small></li>
+                    <li>Idea: a workshop for first-time founders</li>
+                    <li>Gift ideas for Mum's 60th</li>
+                  </ul>
+                </div>
+                <div class="ex-g ex-g5">
+                  <div class="ex-panes">
+                    <div class="ex-pane"><div class="ex-k">This browser <span class="ex-lkp"><svg class="ex-lk" aria-hidden="true"><use href="#exLock"/></svg> Locked with your key</span></div><ul class="ex-list ex-flush"><li>Idea: a workshop for first-time founders</li><li>Gift ideas for Mum's 60th</li><li>Try this before the trip</li></ul></div>
+                    <div class="ex-pane ex-phone"><div class="ex-k">Your phone, synced</div><ul class="ex-list ex-flush"><li>Idea: a workshop for first-time founders</li><li>Gift ideas for Mum's 60th</li><li>Try this before the trip</li></ul></div>
+                  </div>
+                  <div class="ex-pkt"><svg class="ex-lk" aria-hidden="true"><use href="#exLock"/></svg>k9#Qe&amp;2v!Lm0p·x7@f</div>
+                </div>
+              </div>
+              <div class="ex-pop">
+                <div class="ex-pop-k">Note</div>
+                <div class="ex-pop-f ex-pop-note"><span class="ex-typed ex-ty3">Try this before the trip</span><span class="ex-caret ex-cr3"></span></div>
+                <span class="ex-pop-b ex-grab">+ Grab current page</span>
+                <div class="ex-pop-k">URL</div>
+                <div class="ex-pop-f"><span class="ex-fill">bakingnotes.example/sourdough-holiday</span></div>
+                <div class="ex-pop-k">Title</div>
+                <div class="ex-pop-f"><span class="ex-fill">How to keep your sourdough alive</span></div>
+                <div class="ex-pop-row"><span>Clear</span><span class="ex-save">Save</span></div>
+              </div>
+            </div>
+            <div class="ex-end">
+              <svg class="ex-logo" aria-hidden="true"><use href="#exLogo"/></svg>
+              <p>Free, no account needed. <a href="https://chromewebstore.google.com/detail/txtshell-capture/lljeedmehmobfijlmeeapdldinnmkifd" target="_blank" rel="noopener noreferrer">Add the Chrome extension</a> to save from any page.</p>
+              <div class="ex-cta"><button id="explainerStartButton" class="ex-start" type="button">Start writing →</button></div>
+            </div>
           </div>
-          <div class="intro-strip-cell">
-            <p class="intro-k">what a server sees</p>
-            <p class="intro-v">Encrypted bytes with no key attached. Nothing to read, breach, or hand over — including for us.</p>
+          <div class="ex-ctl">
+            <button class="ex-pause" type="button" aria-pressed="false">Pause</button>
+            <button class="ex-replay" type="button" hidden>Replay</button>
           </div>
-        </div>
+          <div class="ex-static">
+            <h2>Your notes. Instant, private, right in your browser.</h2>
+            <p>Open a tab and type: it's saved instantly. Your notes live in your browser, so search is instant. On any page, click the Txtshell extension, type a thought and save it with the page's title and address. Private by default, locked with a key only you hold, even when they sync to your phone.</p>
+          </div>
+        </section>
 
         <section class="intro-how">
           <p class="intro-sec-eyebrow">the experience</p>
@@ -418,6 +484,7 @@
     <script src="./qrcode.js" integrity="sha384-74+AUd6tbAWrmm+GTFCXAWWFlqfuBEui1i9+CR7l70syLHvWFw8UwtK7zdW19BZI" crossorigin="anonymous"></script>
     <script src="./bip39-english.js?v=20261008-1"></script>
     <script src="./central.js?v=20261101-2"></script>
-    <script src="./app.js?v=20261101-2"></script>
+    <script src="./app.js?v=20261217-1"></script>
+    <script src="./explainer.js?v=20261217-1" defer></script>
   </body>
 </html>

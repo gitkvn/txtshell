@@ -234,6 +234,8 @@ const quickReference = document.querySelector("#quickReference");
 const aboutGuide = document.querySelector("#aboutGuide");
 const introOverlay = document.querySelector("#introOverlay");
 const introStartButton = document.querySelector("#introStartButton");
+// The explainer's end card (index.html .ex) has a second Start writing: it does exactly what the hero's does.
+const explainerStartButton = document.querySelector("#explainerStartButton");
 const introReplayButton = document.querySelector("#introReplayButton");
 const quickStartOverlay = document.querySelector("#quickStartOverlay");
 const quickStartBackdrop = document.querySelector("#quickStartBackdrop");
@@ -1103,6 +1105,7 @@ function dismissIntroOverlay() {
 }
 
 introStartButton.addEventListener("click", dismissIntroOverlay);
+explainerStartButton.addEventListener("click", dismissIntroOverlay);
 introReplayButton.addEventListener("click", showIntroOverlay);
 
 // Quick start walkthrough. Never auto-shown (the intro owns the first-visit
