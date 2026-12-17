@@ -6110,6 +6110,12 @@ window.setInterval(() => { if (lastSyncedAt) renderSyncIndicator(); }, 30000);
 // (self-hosted) Worker.
 let accountServiceAvailable = false;
 let selfHostedSyncConfigured = false;
+// Free early access (SIGNUPS "early", 2026-12-17): the door says so while places remain; once they're
+// gone (/v1/health earlyFull, or a sign-up refused) Get cloud sync leads to the waitlist, titled
+// "Early access is full."
+let signupsEarly = false;
+let earlyAccessFull = false;
+const EARLY_ACCESS_LINE = "Free during early access. The first 1,000 accounts stay free until 31 October 2027.";
 async function refreshSyncDoor({ probe = false } = {}) {
   if (isCentral()) setLocalFlag(SIGNED_IN_BEFORE_KEY, "1");
   if (probe) {
@@ -6120,6 +6126,8 @@ async function refreshSyncDoor({ probe = false } = {}) {
       // The homepage's Cloud sync tier says "private beta" until anyone can buy it (signups "paid").
       const betaTag = document.querySelector('[data-field="cloud-status"]');
       if (betaTag) betaTag.hidden = body?.signups === "paid";
+      signupsEarly = body?.signups === "early";
+      earlyAccessFull = signupsEarly && body?.earlyFull === true;
     } catch {
       accountServiceAvailable = false;
     }
@@ -8793,7 +8801,8 @@ function renderCentralStartCard() {
       <button class="vault-link" type="button" data-action="email-signin">Use your email instead</button>`;
   const newcomer = `
       <p class="vault-subtitle" data-field="new">New to Txtshell sync?</p>
-      <button class="vault-button" type="button" data-action="new">Get cloud sync</button>`;
+      <button class="vault-button" type="button" data-action="new">Get cloud sync</button>${signupsEarly ? `
+      <p class="vault-fine" data-field="early">${earlyAccessFull ? "Early access is full. Join the waitlist and we'll invite you." : EARLY_ACCESS_LINE}</p>` : ""}`;
   vaultOverlay.innerHTML = `
     <div class="vault-card">
       ${LOCK_ICON_SVG_DOT}
@@ -8830,6 +8839,8 @@ function renderCentralStartCard() {
     state.vaultView = "central-email-signin";
     renderVault();
   });
+  // Early access full: still the email first. An invited address gets its code; anyone else, the waitlist
+  // ("Early access is full.") with the address filled in.
   vaultOverlay.querySelector('[data-action="new"]').addEventListener("click", () => beginGetCloudSync());
   vaultOverlay.querySelector('[data-action="cancel"]').addEventListener("click", exitVaultToNormal);
 }
@@ -8864,7 +8875,10 @@ async function startGetCloudSync(email) {
   try {
     return { next: "code", result: await window.txCentral.webauthn.signup(email) };
   } catch (error) {
-    if (error.code === "signups-closed") return { next: "waitlist" };
+    if (error.code === "signups-closed") {
+      if (signupsEarly) earlyAccessFull = true;
+      return { next: "waitlist" };
+    }
     throw error;
   }
 }
@@ -8955,7 +8969,7 @@ function renderCentralWaitlistCard() {
   vaultOverlay.innerHTML = `
     <div class="vault-card">
       ${LOCK_ICON_SVG_DOT}
-      <p class="vault-title">Cloud sync is in private beta.</p>
+      <p class="vault-title">${signupsEarly ? "Early access is full." : "Cloud sync is in private beta."}</p>
       <p class="vault-subtitle">Leave your email and we'll invite you.</p>
       <p class="vault-error" hidden></p>
       <input class="vault-input" data-field="email" type="email" placeholder="you@example.com" autocomplete="email" spellcheck="false" />
@@ -9034,7 +9048,21 @@ async function centralRegisterWithToken(pending, signupToken) {
   state.vaultView = "central-busy";
   state.vaultPending = { ...pending, busy: `Setting up ${passkeyPlatformName() || "sign-in"}` };
   renderVault();
-  const registered = await window.txCentral.webauthn.register(signupToken);
+  let registered;
+  try {
+    registered = await window.txCentral.webauthn.register(signupToken);
+  } catch (error) {
+    // Early access: the last place went while this sign-up was on its way (before the passkey sheet, or
+    // to a sign-up that finished first). The account stays unfinished; offer the waitlist.
+    if (error?.code === "early-access-full") {
+      earlyAccessFull = true;
+      state.vaultPending = { email: pending?.email || "" };
+      state.vaultView = "central-waitlist";
+      renderVault();
+      return;
+    }
+    throw error;
+  }
   if (centralLocked()) {
     // A re-add from the lock screen: the server now holds a credential this device must sign in
     // with, whatever happens between here and the settled key (a crash included).
@@ -9368,6 +9396,7 @@ function renderCentralHasPasskeyCard() {
 function centralFailureMessage(error) {
   if (error?.code === "unknown-credential") return CENTRAL_REMOVED_SENTENCE;
   if (error?.code === "no-prf") return "That sign-in can't lock your notes in this browser. Try an up-to-date Safari, Chrome or Edge, or another way to sign in.";
+  if (error?.code === "signups-busy") return "Lots of people are signing up right now. Please try again in a few minutes.";
   if (error?.status === 429 || error?.code === "rate-limited") return "Too many tries — wait a minute and try again.";
   if (error?.code === "vault-proof-required") return "Sign in with your 12 words first";
   switch (error?.name) {
