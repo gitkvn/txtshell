@@ -5035,9 +5035,19 @@ function showHint(id, message) {
     return;
   }
   markHintShown(id);
-  window.setTimeout(() => {
+  // A tip never covers a warning (an Esc or open-another confirm is armed while it shows): it waits
+  // for the toast to go, and is dropped if it's still waiting after a few tries.
+  let tries = 0;
+  const show = () => {
+    if (statusToast.classList.contains("is-visible") && !statusToast.classList.contains("is-hint")) {
+      if (++tries <= 3) {
+        window.setTimeout(show, ESC_DISCARD_WINDOW_MS - 1000);
+      }
+      return;
+    }
     showStatusToast(message, { duration: HINT_TOAST_DURATION, isHint: true });
-  }, HINT_DELAY);
+  };
+  window.setTimeout(show, HINT_DELAY);
 }
 
 async function exportEntries({ plain = false } = {}) {
