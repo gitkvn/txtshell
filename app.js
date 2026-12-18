@@ -12023,6 +12023,11 @@ async function accountSignOut() {
   // finding 4). The lock card says it was a sign-out (copy batch, 2026-10-13).
   state.central.signedOut = true;
   state.stashedDraft = null;
+  // Carried notes go too. If there were any, the generation goes with them: the next sign-in then
+  // fetches the whole cloud copy (no 304) and rebuilds the set before anything can be uploaded.
+  const hadCarried = state.syncCarried.length > 0;
+  state.syncCarried = [];
+  await Promise.all([deleteMeta(SYNC_CARRIED_KEY), hadCarried ? deleteMeta(SYNC_GENERATION_KEY) : null]).catch(() => {});
   lockVault({ keepDraft: false });
   composerHint.textContent = "Signed out.";
 }
@@ -12094,6 +12099,8 @@ function renderCentralDeleteCard() {
     }
     clearCentralSession();
     state.central.billing = null;
+    state.syncCarried = []; // the cloud copy is erased: nothing left to send them back to
+    await deleteMeta(SYNC_CARRIED_KEY).catch(() => {});
     state.vaultPending = { leaveKey: vk, deleted: true };
     state.vaultView = "central-deleted";
     renderVault();
@@ -12122,6 +12129,7 @@ async function handleAccountLeaveSubmit(passphrase) {
   const deleted = Boolean(state.vaultPending?.deleted); // after /account delete: the account is gone
   const vk = state.vaultPending?.leaveKey;
   if (!vk) throw new Error("missing-key");
+  state.syncCarried = []; // no account, no cloud copy to send them back to (rekeyVault drops the row)
   const saltPass = randomBytes(16);
   const wrappingKey = await deriveWrappingKey(passphrase, saltPass, PBKDF2_ITERATIONS);
   const wrappedPass = await wrapMasterKey(vk, wrappingKey);
