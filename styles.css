@@ -3978,8 +3978,8 @@ body[data-theme="dark"] .ex {
 /* ---------- Page mode (2026-12-18) ----------
    The same textarea, fixed over the whole visible viewport: a quiet desk with a 68ch sheet down the
    middle. --page-top / --page-height follow the visual viewport (app.js), so a phone keyboard shrinks
-   the sheet instead of covering it. The padding lets the first and the last line both reach the
-   typing line at 36% of the height. The wrapper has no box until then. */
+   the sheet instead of covering it. The text starts a page margin from the top; the room below lets
+   the last line reach the typing line at 36% of the height. The wrapper has no box until then. */
 .page-dialog {
   display: contents;
 }
@@ -4008,7 +4008,10 @@ body.page-mode #entryInput {
   box-sizing: border-box;
   font-size: var(--page-font-size);
   line-height: var(--page-lh);
-  padding-top: calc(var(--page-height, 100vh) * 0.36 - var(--page-lh) / 2);
+  /* A normal page margin on top: a blank or short note starts near the top, and the caret moves down
+     with no scrolling until it reaches the typing line (app.js scrolls only past it). The bottom keeps
+     the room for the last line to reach that line. */
+  padding-top: max(48px, calc(var(--page-height, 100vh) * 0.1), calc(var(--page-bar, 0px) + 20px));
   padding-bottom: calc(var(--page-height, 100vh) * 0.64 - var(--page-lh) / 2);
   padding-left: max(20px, calc((100vw - var(--page-measure)) / 2));
   padding-right: max(20px, calc((100vw - var(--page-measure)) / 2));

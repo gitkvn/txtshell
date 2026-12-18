@@ -373,6 +373,7 @@ let pageFadeTimer = null;
 let pageTypingSince = 0;
 let pageScrollSmooth = false;
 let pageCountRaf = false;
+let pageComposerPlaceholder = null; // the composer's own, put back when page mode closes
 let longSaveArmedAt = 0; // a note over MAX_IMPORT_FILE_TEXT: the first save warns
 let syncSizeWarned = false; // the near-5 MiB warning, once per page
 let deleteUndoTimer = null;
@@ -2509,9 +2510,13 @@ function applyPageViewport() {
   const height = visualViewportApi ? visualViewportApi.height : window.innerHeight;
   document.body.style.setProperty("--page-top", `${Math.round(top)}px`);
   document.body.style.setProperty("--page-height", `${Math.round(height)}px`);
+  // The top margin also clears the controls (the phone's bar is opaque and two rows tall).
+  document.body.style.setProperty("--page-bar", `${Math.round(pageControls.getBoundingClientRect().height)}px`);
 }
 
-// The caret line's centre at 36% of the sheet's height. Typing sets scrollTop directly; caret moves
+// A "variable" typewriter: near the top of a note the page doesn't scroll and the caret moves down as
+// usual; once the caret line's centre reaches 36% of the sheet's height it holds there and the page
+// scrolls under it (the target is never below 0). Typing sets scrollTop directly; caret moves
 // (click, arrows, Page Up/Down, Home/End) scroll smoothly unless reduced motion is asked for.
 function pageTypewriter(smooth) {
   if (!pageModeOpen || entryInput.clientHeight === 0) {
@@ -2613,9 +2618,12 @@ function openPageMode() {
   applyPageViewport();
   document.body.classList.add("page-mode");
   pageControls.hidden = false;
+  applyPageViewport(); // again, now the controls have a height
   pageDialog.setAttribute("role", "dialog");
   pageDialog.setAttribute("aria-modal", "true");
   pageDialog.setAttribute("aria-label", "Page mode");
+  pageComposerPlaceholder = entryInput.placeholder;
+  entryInput.placeholder = hasCoarsePointer() ? "Start writing. Save block saves." : `Start writing. ${SAVE_KEY_LABEL} saves, Esc goes back.`;
   setPageInert(true);
   statusToast.classList.remove("is-visible", "is-hint");
   entryInput.focus({ preventScroll: true });
@@ -2641,6 +2649,10 @@ function closePageMode({ focus = true } = {}) {
   pageDialog.removeAttribute("role");
   pageDialog.removeAttribute("aria-modal");
   pageDialog.removeAttribute("aria-label");
+  if (pageComposerPlaceholder !== null) {
+    entryInput.placeholder = pageComposerPlaceholder;
+    pageComposerPlaceholder = null;
+  }
   if (focus && !entryInput.disabled) {
     entryInput.focus({ preventScroll: true });
     entryInput.setSelectionRange(start, end, direction);
