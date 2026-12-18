@@ -2091,8 +2091,11 @@ function reopenEntryInEditor(entryId) {
     composerHint.textContent = "No saved block yet";
     return;
   }
-  if (entry.id === state.editingEntryId && editorSaveStatus() === "unsaved") {
-    focusEditorKeepingCaret(); // it's open already: keep the changes, don't reload the saved text
+  // It's open already, with real writing unsaved: keep the changes rather than reload the saved text.
+  // A /command or a "term//" search typed over the edit isn't writing: /re then reloads the note.
+  const commandInEditor = entryInput.value.trim().startsWith("/") || Boolean(getInlineQuery());
+  if (entry.id === state.editingEntryId && editorSaveStatus() === "unsaved" && !commandInEditor) {
+    focusEditorKeepingCaret();
     return;
   }
   if (!confirmOpenOther(entry.id)) {
