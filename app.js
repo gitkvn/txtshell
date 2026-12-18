@@ -77,7 +77,15 @@ const PBKDF2_ITERATIONS = 600000;
 const LEGACY_PBKDF2_ITERATIONS = 100000;
 const MIN_IMPORT_ITERATIONS = LEGACY_PBKDF2_ITERATIONS; // 100000 — reject weaker imported KDF params
 const MAX_IMPORT_ENTRIES = 100000; // covers any realistic use case
-const MAX_IMPORT_ENTRY_TEXT = 200000; // 200K chars per entry, far above any real block
+// Note length (2026-12-18, page-mode step 1 follow-up). Sync never drops a note for its length: the
+// cloud copy is the person's own and the server already caps it at 5 MiB. A backup file imports notes
+// up to MAX_IMPORT_FILE_TEXT; extension captures and the inbox stay at MAX_CAPTURE_TEXT (the inbox
+// server's own limit is 512 KiB a capture). The editor asks before saving a note over the import
+// limit, since a backup couldn't bring it back.
+const MAX_CAPTURE_TEXT = 200000;
+const MAX_IMPORT_FILE_TEXT = 1000000;
+// Pushes past this size get a warning; the server refuses 5 MiB (413, "Sync: too large").
+const SYNC_BLOB_WARN_BYTES = 4.5 * 1024 * 1024;
 const LOCKOUT_THRESHOLD = 5; // consecutive passphrase failures before the first lockout
 const LOCKOUT_DURATIONS_MS = [
   5 * 60 * 1000,       // escalation 0 -> 5 min
@@ -230,6 +238,7 @@ const state = {
   // rendered, indexed or edited; kept in memory so they travel with the vault
   // (sync blob, exports) instead of being silently dropped. Memory-only.
   unreadable: [],
+  syncCarried: [], // the cloud's items this browser can't take in, sent back verbatim (see setSyncCarried)
   vaultView: null,
   vaultPending: null,
   targetCount: null,
@@ -341,6 +350,8 @@ let saveStateFlashUntil = 0;
 let saveStateFlashTimer = null;
 const ESC_DISCARD_WINDOW_MS = 3000;
 let escDiscardArmedAt = 0;
+let longSaveArmedAt = 0; // a note over MAX_IMPORT_FILE_TEXT: the first save warns
+let syncSizeWarned = false; // the near-5 MiB warning, once per page
 let deleteUndoTimer = null;
 let statusToastTimer = null;
 
@@ -441,7 +452,7 @@ function saveCapturePayload(data) {
     return { ok: true, reason: "duplicate" }; // already saved via the other path
   }
   const text = captureTextFromPayload(data);
-  if (text.length > MAX_IMPORT_ENTRY_TEXT) {
+  if (text.length > MAX_CAPTURE_TEXT) {
     console.warn("[txtshell] capture rejected: too large");
     return { ok: false, reason: "too-large" };
   }
@@ -1751,6 +1762,16 @@ function submitComposer() {
     openMostRecentlyEditedTaggedBlock(tagMatch[1].toLowerCase());
     return;
   }
+
+  // Over the import limit: it syncs, but a backup file couldn't bring it back. The first save says
+  // so; a second within 3 s saves.
+  if (text.length > MAX_IMPORT_FILE_TEXT && Date.now() - longSaveArmedAt > ESC_DISCARD_WINDOW_MS) {
+    longSaveArmedAt = Date.now();
+    const again = hasCoarsePointer() ? "Tap Save block again to save." : `${SAVE_KEY_LABEL} again to save.`;
+    showStatusToast(`This note is over 1,000,000 characters, so a backup file can't bring it back. ${again}`, { duration: ESC_DISCARD_WINDOW_MS });
+    return;
+  }
+  longSaveArmedAt = 0;
 
   if (state.editingEntryId) {
     const existingEntry = state.entries.find((entry) => entry.id === state.editingEntryId);
@@ -4672,7 +4693,10 @@ function entryFreshness(entry) {
   return -Infinity;
 }
 
-async function mergeImportedEntries(items) {
+// fromCloud: the items come from this account's own cloud copy (a pull, a join, Replace, pairing):
+// no length limit. Anything it still can't take in is what cloudItemTakeable refuses, and the
+// caller has kept those as carried notes (setSyncCarried), so no upload leaves them out.
+async function mergeImportedEntries(items, { fromCloud = false } = {}) {
   if (!Array.isArray(items)) {
     composerHint.textContent = "Invalid import file";
     return;
@@ -4684,15 +4708,16 @@ async function mergeImportedEntries(items) {
   let added = 0;
   let updated = 0;
   let skipped = 0;
+  let tooLong = 0;   // a backup file's note over MAX_IMPORT_FILE_TEXT
   let kept = 0;      // flagged items stored as unreadable (no readable copy here)
   let recovered = 0; // readable items that superseded a local unreadable copy
   for (const item of items) {
-    if (typeof item.id !== "string" || typeof item.text !== "string" || typeof item.createdAt !== "string") {
+    if (!item || typeof item.id !== "string" || typeof item.text !== "string" || typeof item.createdAt !== "string") {
       skipped++;
       continue;
     }
-    if (item.text.length > MAX_IMPORT_ENTRY_TEXT) {
-      skipped++;
+    if (!fromCloud && item.text.length > MAX_IMPORT_FILE_TEXT) {
+      tooLong++;
       continue;
     }
     if (isUnreadableRecord(item)) {
@@ -4760,7 +4785,8 @@ async function mergeImportedEntries(items) {
   const extras = [];
   if (recovered > 0) extras.push(`recovered ${recovered} from the cloud`);
   if (kept > 0) extras.push(`${kept} unreadable kept`);
-  if (skipped > 0) extras.push(`${skipped} skipped (oversized or malformed)`);
+  if (tooLong > 0) extras.push(`${tooLong} too long to import (over 1,000,000 characters)`);
+  if (skipped > 0) extras.push(`${skipped} skipped (malformed)`);
   if (added === 0 && updated === 0) {
     composerHint.textContent = extras.length > 0
       ? `No new entries to import (${extras.join(", ")})`
@@ -4771,7 +4797,7 @@ async function mergeImportedEntries(items) {
     if (updated > 0) parts.push(`${updated} updated`);
     composerHint.textContent = `Imported ${parts.concat(extras).join(", ")}`;
   }
-  return { added, updated, recovered, kept, skipped };
+  return { added, updated, recovered, kept, skipped, tooLong };
 }
 
 function beginEncryptedImport(fileData) {
@@ -5341,6 +5367,7 @@ async function decryptAllEntriesIntoState() {
   decrypted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   state.entries = decrypted;
   state.unreadable = unreadable;
+  await loadSyncCarried();
   return { recovered, unreadable: unreadable.length };
 }
 
@@ -5370,7 +5397,7 @@ async function reencryptRecovered(outcome) {
 async function rekeyVault({ entries, key, flagged = state.unreadable, metaPuts = [], metaDeletes = [] }) {
   // A sealed draft is under the old key: it goes in the same transaction, and the editor's text is
   // sealed again a second later under whatever key the caller ends up with.
-  metaDeletes = [...metaDeletes, SEALED_DRAFT_KEY];
+  metaDeletes = [...metaDeletes, SEALED_DRAFT_KEY, SYNC_CARRIED_KEY];
   window.clearTimeout(sealedDraftTimer);
   sealedDraftTimer = null;
   sealedDraftSeq += 1;
@@ -5425,6 +5452,7 @@ async function rekeyVault({ entries, key, flagged = state.unreadable, metaPuts =
   });
   sealedDraftStored = false;
   window.setTimeout(queueSealedDraft, 0); // after the caller has put the new key in place
+  window.setTimeout(persistSyncCarried, 0); // the carried notes, under the new key
 }
 
 // Deletes exactly the listed ids. Replaces the old "clear the whole store"
@@ -5484,6 +5512,7 @@ function lockVault({ keepDraft = true } = {}) {
   state.central.session = null; // an account session never outlives an unlocked tab
   state.entries = [];
   state.unreadable = [];
+  state.syncCarried = [];
   state.search = "";
   state.preset = null;
   state.selectedEntryId = null;
@@ -6223,6 +6252,7 @@ async function performWipe() {
 
   state.entries = [];
   state.unreadable = [];
+  state.syncCarried = [];
   state.encryption = { enabled: false, unlocked: false, masterKey: null, mode: "passphrase" };
   state.central = { session: null, userId: null, billing: null, credentialId: null, firstJoin: false, removed: false, readdCredentialId: null, unlockFailures: 0, email: null };
   state.vaultView = null;
@@ -7624,6 +7654,10 @@ async function flushCloudSync({ evenIfDown = false, replaceGeneration } = {}) {
       state.encryption.masterKey,
     );
     body = base64ToBytes(base64Blob);
+    if (body.byteLength > SYNC_BLOB_WARN_BYTES && !syncSizeWarned) {
+      syncSizeWarned = true;
+      showStatusToast(`Your notes are ${(body.byteLength / (1024 * 1024)).toFixed(1)} MB. Sync stops at 5 MB.`, { duration: 6000 });
+    }
   } catch (error) {
     console.error("[txtshell] cloud sync encrypt failed", error);
     setSyncStatus("push-encrypt");
@@ -8134,9 +8168,84 @@ async function fetchAndDecryptBlocksOnce() {
 }
 
 // What a push uploads: every readable block plus every unreadable record,
-// flagged, ciphertext verbatim. Same set the exports carry.
+// flagged, ciphertext verbatim (the set the exports carry), plus the cloud's notes this browser
+// couldn't take in, verbatim (carried notes, below).
 function syncPayloadEntries() {
-  return [...state.entries, ...state.unreadable.map(blobRecordOf)];
+  const held = new Set([...state.entries.map((e) => e.id), ...state.unreadable.map((u) => u.id)]);
+  const carried = state.syncCarried.filter((item) => !(item && typeof item.id === "string" && held.has(item.id)));
+  return [...state.entries, ...state.unreadable.map(blobRecordOf), ...carried];
+}
+
+// ---------- Carried notes (2026-12-18) ----------
+// A device must never upload a notebook that leaves out notes it failed to take in. Before this, a
+// note this browser skipped (over 200,000 characters, say) was still recorded in the merge base;
+// the next push left it out of the cloud copy, and every other device then read it as "deleted on
+// another device" and deleted it. Now every full pull keeps the cloud's items this browser can't
+// take in, verbatim, and every push sends them back unchanged (syncPayloadEntries). They are kept
+// encrypted with the vault key in this browser's meta (SYNC_CARRIED_KEY), never shown, never
+// merged, and dropped as soon as the cloud no longer holds them. cloudItemTakeable is the one rule
+// for what can be taken in; every intake path (pull, merge, join, Replace, pairing) refuses only
+// what it refuses.
+const SYNC_CARRIED_KEY = "sync-carried";
+
+function cloudItemTakeable(item) {
+  if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.text !== "string" || typeof item.createdAt !== "string") {
+    return false;
+  }
+  return !isUnreadableRecord(item) || isCiphertextShaped(item.text);
+}
+
+// After a full pull: the cloud's items this browser can't take in become the carried set. Returns
+// how many weren't carried before (what a pull announces).
+function setSyncCarried(cloudEntries) {
+  const next = Array.isArray(cloudEntries) ? cloudEntries.filter((item) => !cloudItemTakeable(item)) : [];
+  const key = (item) => JSON.stringify(item ?? null);
+  const before = new Set(state.syncCarried.map(key));
+  const fresh = next.filter((item) => !before.has(key(item))).length;
+  const changed = fresh > 0 || next.length !== state.syncCarried.length;
+  state.syncCarried = next;
+  if (changed) void persistSyncCarried();
+  return fresh;
+}
+
+async function persistSyncCarried() {
+  if (!state.db) return;
+  try {
+    if (state.syncCarried.length === 0) {
+      await deleteMeta(SYNC_CARRIED_KEY);
+      return;
+    }
+    if (!(state.encryption.enabled && state.encryption.unlocked && state.encryption.masterKey)) return;
+    await saveMeta(SYNC_CARRIED_KEY, await encryptPlaintext(JSON.stringify(state.syncCarried), state.encryption.masterKey));
+  } catch (error) {
+    console.warn("[txtshell] couldn't keep the carried notes", error);
+  }
+}
+
+// At unlock, before any push.
+async function loadSyncCarried() {
+  state.syncCarried = [];
+  try {
+    const stored = await getMeta(SYNC_CARRIED_KEY);
+    if (!stored || !state.encryption.masterKey) return;
+    const items = JSON.parse(await decryptCiphertext(stored, state.encryption.masterKey));
+    if (Array.isArray(items)) state.syncCarried = items;
+  } catch {
+    // another key or damaged: the next pull rebuilds the set from the cloud
+  }
+}
+
+// "2 of 3 notes arrived; 1 couldn't be read on this device" (approved 2026-12-18).
+function arrivalNote(total, missing) {
+  return `${total - missing} of ${pluralCount(total, "note")} arrived; ${missing} couldn't be read on this device`;
+}
+
+// How many of the cloud's items are readable notes in this browser now.
+function cloudArrival(cloudEntries) {
+  const items = Array.isArray(cloudEntries) ? cloudEntries : [];
+  const here = new Set(state.entries.map((e) => e.id));
+  const arrived = items.filter((item) => item && typeof item.id === "string" && here.has(item.id)).length;
+  return { total: items.length, missing: items.length - arrived };
 }
 
 // Adopts readable cloud copies of ids this browser holds only as unreadable.
@@ -8148,7 +8257,7 @@ async function adoptReadableCopies(cloudEntries) {
   let recovered = 0;
   for (const item of cloudEntries) {
     if (!item || typeof item.id !== "string" || typeof item.text !== "string" || typeof item.createdAt !== "string") continue;
-    if (isUnreadableRecord(item) || item.text.length > MAX_IMPORT_ENTRY_TEXT) continue;
+    if (isUnreadableRecord(item)) continue;
     const index = state.unreadable.findIndex((u) => u.id === item.id);
     if (index === -1) continue;
     state.unreadable.splice(index, 1);
@@ -8166,7 +8275,7 @@ async function adoptReadableCopies(cloudEntries) {
 
 // Stores a flagged cloud copy this browser has no readable record for.
 async function storeUnreadableCopy(item) {
-  if (!isCiphertextShaped(item.text) || item.text.length > MAX_IMPORT_ENTRY_TEXT) return false;
+  if (!isCiphertextShaped(item.text)) return false;
   const record = unreadableRecordOf(item);
   await putEntryRecord(record); // verbatim: saveEntry would encrypt ciphertext again
   const index = state.unreadable.findIndex((u) => u.id === record.id);
@@ -8194,6 +8303,10 @@ async function storeUnreadableCopy(item) {
 // The classifier (unchanged) then compares readable sets only.
 // Returns { cloud, local, healable, recovered, kept, carried }.
 async function reconcileCloudEntries(cloudEntries) {
+  // What this browser can't take in is carried, never merged, never inferred deleted.
+  const skippedFresh = setSyncCarried(cloudEntries);
+  const skipped = state.syncCarried.length;
+  cloudEntries = cloudEntries.filter(cloudItemTakeable);
   const valid = (e) => e && typeof e.id === "string";
   const recovered = await adoptReadableCopies(cloudEntries); // rule 2
   const localById = new Map(state.entries.map((e) => [e.id, e]));
@@ -8220,7 +8333,7 @@ async function reconcileCloudEntries(cloudEntries) {
   }
   const carried = state.unreadable.filter((u) => !cloudIds.has(u.id)).length; // rule 4
   if (kept > 0) render();
-  return { cloud, local: state.entries, healable, recovered, kept, carried };
+  return { cloud, local: state.entries, healable, recovered, kept, carried, skipped, skippedFresh };
 }
 
 // True when a pull found something to send back (rules 1 and 4): heal straight
@@ -8330,8 +8443,9 @@ async function syncIsConditional() {
 // under this device (join, re-key, rung 2, abandon) so a pre-change generation
 // is never reused, and when the cloud turns out to be empty.
 async function clearSyncState() {
+  state.syncCarried = [];
   try {
-    await Promise.all([deleteMeta(SYNC_BASE_HASH_KEY), deleteMeta(SYNC_BASE_MAP_KEY), deleteMeta(SYNC_GENERATION_KEY)]);
+    await Promise.all([deleteMeta(SYNC_BASE_HASH_KEY), deleteMeta(SYNC_BASE_MAP_KEY), deleteMeta(SYNC_GENERATION_KEY), deleteMeta(SYNC_CARRIED_KEY)]);
   } catch (error) {
     console.warn("[txtshell] couldn't clear sync state", error);
   }
@@ -8470,6 +8584,7 @@ async function beginPull({ quiet = false, firstPush = false } = {}) {
     if (result.empty) {
       state.central.firstJoin = false;
       void clearSyncedBase();
+      setSyncCarried([]); // an empty cloud holds nothing to carry back
       if (joining && state.entries.length > 0) scheduleCloudSync(); // the cloud's first copy is this browser's
       if (!firstPush) {
         composerHint.textContent = joining && state.entries.length > 0
@@ -8493,6 +8608,9 @@ async function beginPull({ quiet = false, firstPush = false } = {}) {
       composerHint.textContent = joining
         ? "Sync is on — everything was already in the cloud."
         : note ? `Already up to date — ${note}.` : "Already up to date.";
+    }
+    if (reconciled.skippedFresh > 0 && !state.vaultView && !joining) { // a join says it in its own message
+      composerHint.textContent = `${arrivalNote(result.entries.length, reconciled.skipped).replace(/^./, (c) => c.toUpperCase())}.`;
     }
     // Replayed after the card if one is showing (the hold defers it).
     if (reconcileWantsPush(reconciled)) {
@@ -8544,6 +8662,7 @@ async function autoPullOnUnlock() {
     if (result.empty) {
       state.central.firstJoin = false;
       void clearSyncedBase();
+      setSyncCarried([]); // an empty cloud holds nothing to carry back
       return "unchanged";
     }
     if (!state.encryption.unlocked || state.vaultView) return null; // user moved on; catch it next time
@@ -8562,6 +8681,9 @@ async function autoPullOnUnlock() {
     if (reconciled.recovered > 0 || reconciled.kept > 0) {
       const note = describePullReconcile({ ...reconciled, healable: 0, carried: 0 });
       composerHint.textContent = note.charAt(0).toUpperCase() + note.slice(1) + ".";
+    }
+    if (reconciled.skippedFresh > 0 && !state.vaultView && !joining) { // a join says it in its own message
+      composerHint.textContent = `${arrivalNote(result.entries.length, reconciled.skipped).replace(/^./, (c) => c.toUpperCase())}.`;
     }
     if (reconcileWantsPush(reconciled)) {
       scheduleCloudSync(); // see beginPull
@@ -8631,8 +8753,11 @@ async function showPullConflict(cloudEntries, reconciled = null, cloudGeneration
 
 // A first join where one side contains the other (dev walk, 2026-10-13): keep all, say so.
 async function joinWithoutCard(cloudEntries, cloudGeneration, { A, B, X, Y }) {
-  await mergeImportedEntries(cloudEntries); // the union; nothing here is replaced
+  await mergeImportedEntries(cloudEntries, { fromCloud: true }); // the union; nothing here is replaced
   if (Number.isInteger(cloudGeneration)) await recordSyncedGeneration(cloudGeneration);
+  // Counted from what is here now, not from what the cloud held.
+  const arrival = cloudArrival(cloudEntries);
+  A = arrival.total - arrival.missing;
   state.central.firstJoin = false;
   if (Y > 0) {
     scheduleCloudSync(); // this browser has notes the cloud lacks
@@ -8646,7 +8771,9 @@ async function joinWithoutCard(cloudEntries, cloudGeneration, { A, B, X, Y }) {
     }
     cloudSyncDeferred = false;
   }
-  composerHint.textContent = B === 0
+  composerHint.textContent = arrival.missing > 0
+    ? `Sync is on — ${arrivalNote(arrival.total, arrival.missing)}.`
+    : B === 0
     ? `Sync is on — ${pluralCount(A, "note")} from the cloud ${A === 1 ? "is" : "are"} here.`
     : X > 0
       ? `Sync is on — ${pluralCount(X, "note")} from the cloud added.`
@@ -8679,6 +8806,8 @@ async function mergeNotes(base, localEntries, cloudEntries) {
   const toLocal = [];     // notes to write here (new from elsewhere, updated, kept copies)
   const deleteLocal = []; // notes here that another device deleted
   const counts = { added: 0, updated: 0, deleted: 0, bothKept: 0 };
+  // An id the cloud holds in a form this browser can't take in (carried) is not gone from the cloud.
+  const carriedIds = new Set(state.syncCarried.filter((item) => item && typeof item.id === "string").map((item) => item.id));
   for (const id of new Set([...L.keys(), ...C.keys()])) {
     const l = L.get(id);
     const c = C.get(id);
@@ -8708,6 +8837,7 @@ async function mergeNotes(base, localEntries, cloudEntries) {
       continue;
     }
     if (l) {
+      if (carriedIds.has(id)) { merged.set(id, l); continue; }                                // unreadable in the cloud: kept
       if (b === undefined) { merged.set(id, l); continue; }                                  // new here
       if ((await noteFingerprint(l)) === b) { deleteLocal.push(l); counts.deleted++; continue; } // deleted elsewhere
       merged.set(id, l); continue;                                                            // edited here: kept
@@ -9084,9 +9214,10 @@ async function applyCloudReplaceLocal(cloudEntries) {
   if (!Array.isArray(cloudEntries) || cloudEntries.length > MAX_IMPORT_ENTRIES) {
     throw new Error("invalid-cloud-payload");
   }
-  const valid = cloudEntries.filter((item) =>
-    item && typeof item.id === "string" && typeof item.text === "string" &&
-    typeof item.createdAt === "string" && item.text.length <= MAX_IMPORT_ENTRY_TEXT);
+  // Any length (the cloud copy is the person's own). What this browser can't take in is carried
+  // and goes back with the next push.
+  setSyncCarried(cloudEntries);
+  const valid = cloudEntries.filter(cloudItemTakeable);
   if (valid.length === 0 && cloudEntries.length > 0) {
     throw new Error("invalid-cloud-payload");
   }
@@ -9102,7 +9233,7 @@ async function applyCloudReplaceLocal(cloudEntries) {
   const cloudGeneration = state.vaultPending?.pullGeneration;
   await deleteEntryRecords(replacedIds);
   state.entries = survivors.slice(); // a copy: the merge below pushes into state.entries
-  await mergeImportedEntries(incoming); // re-encrypts via saveEntry; flagged items stay flagged
+  await mergeImportedEntries(incoming, { fromCloud: true }); // re-encrypts via saveEntry; flagged items stay flagged
   await recordSyncedBase(cloudEntries); // the cloud holds exactly this set
   if (Number.isInteger(cloudGeneration)) await recordSyncedGeneration(cloudGeneration);
   if (survivors.length > 0) {
@@ -9119,9 +9250,14 @@ async function applyCloudReplaceLocal(cloudEntries) {
     cloudSyncDeferred = false;
   }
   const count = state.entries.length;
+  const arrival = cloudArrival(cloudEntries);
   state.vaultView = null;
   state.vaultPending = null;
   renderVault(); // lifts the push hold; the saves above then push the adopted set
+  if (arrival.missing > 0 && survivors.length === 0) {
+    composerHint.textContent = `${arrivalNote(arrival.total, arrival.missing).replace(/^./, (c) => c.toUpperCase())}.`;
+    return;
+  }
   const replaced = isCentral() ? `This browser now has the cloud's ${pluralCount(count, "note")}.` : `This browser now matches the cloud (${pluralCount(count, "note")}).`;
   composerHint.textContent = survivors.length > 0
     ? `${replaced} ${pluralCount(survivors.length, "note")} that couldn't be opened here ${survivors.length === 1 ? "is" : "are"} kept and sent back now.`
@@ -9422,9 +9558,13 @@ async function handlePortPassphraseSubmit(passphrase) {
     if (result.empty) {
       composerHint.textContent = "Paired — cloud is empty, nothing to load yet.";
     } else {
-      await mergeImportedEntries(result.entries);
+      setSyncCarried(result.entries);
+      await mergeImportedEntries(result.entries, { fromCloud: true });
       if (result.generation !== null) void recordSyncedGeneration(result.generation); // the first push after pairing is conditional on what was just loaded
-      composerHint.textContent = `Paired — ${state.entries.length} block${state.entries.length === 1 ? "" : "s"} loaded.`;
+      const arrival = cloudArrival(result.entries);
+      composerHint.textContent = arrival.missing > 0
+        ? `Paired — ${arrivalNote(arrival.total, arrival.missing)}.`
+        : `Paired — ${state.entries.length} block${state.entries.length === 1 ? "" : "s"} loaded.`;
     }
   } catch (error) {
     console.warn("[txtshell] initial port pull failed", error);
@@ -12381,7 +12521,7 @@ function markInboxProcessed(id) {
 function inboxSave(id) {
   const entry = inboxState?.entries.find((e) => e.id === id);
   if (!entry || !entry.decryptOk) return;
-  if (typeof entry.text !== "string" || entry.text.length > MAX_IMPORT_ENTRY_TEXT) {
+  if (typeof entry.text !== "string" || entry.text.length > MAX_CAPTURE_TEXT) {
     composerHint.textContent = "Capture too large to save.";
     return; // left untriaged — not deleted from the Worker
   }
