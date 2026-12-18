@@ -2831,6 +2831,9 @@ body:has(.sym-palette:not([hidden])) .status-toast {
    every class and keyframe is ex- prefixed, so nothing reaches the app.
    explainer.js plays it once (.is-playing) while at least half of it is in
    view and the tab is visible; it holds on the end card, then Replay.
+   Scene 2 (2026-12-18) shows connected search, like the app's Grouped view:
+   gift// is typed, a timeline of year slices fills with dots, and two groups
+   (#family, #work) slide in with their rails.
    Sizes are in --u = 1% of the explainer's width (container query units).
    ============================================================ */
 
@@ -3133,13 +3136,6 @@ body[data-theme="dark"] .ex {
   overflow: hidden;
 }
 
-.ex .ex-list li.ex-d { animation-name: ex-dim; }
-
-.ex .ex-list li.ex-m {
-  position: relative;
-  z-index: 0;
-}
-
 .ex mark {
   position: relative;
   background: transparent;
@@ -3168,6 +3164,31 @@ body[data-theme="dark"] .ex {
   opacity: 0;
   animation-name: ex-hit;
 }
+
+/* --- scene 2: connected search (2026-12-18): timeline + groups, like the app's Grouped view --- */
+.ex .ex-tl { position: relative; display: flex; height: calc(4.6 * var(--u)); margin-top: calc(1.4 * var(--u)); border-bottom: 1px solid var(--line); opacity: 0; animation-name: ex-tla; }
+.ex .ex-yr { flex: 1; position: relative; border-left: 1px solid var(--line); }
+.ex .ex-yr:first-child { border-left: 0; }
+.ex .ex-yr-alt { background: color-mix(in srgb, var(--line) 40%, transparent); }
+.ex .ex-yr b { position: absolute; left: 50%; bottom: calc(-2.2 * var(--u)); transform: translateX(-50%); font: 500 calc(1.2 * var(--u)) / 1 var(--font-mono); color: var(--muted); }
+.ex .ex-dot { position: absolute; bottom: calc(0.9 * var(--u)); width: calc(1.3 * var(--u)); height: calc(1.3 * var(--u)); margin-left: calc(-0.65 * var(--u)); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 calc(0.25 * var(--u)) var(--bg); opacity: 0; }
+.ex .ex-d1 { animation-name: ex-d1; }
+.ex .ex-d2 { animation-name: ex-d2; }
+.ex .ex-d3 { animation-name: ex-d3; }
+.ex .ex-d4 { animation-name: ex-d4; }
+.ex .ex-grps { display: grid; grid-template-columns: 1fr 1fr; gap: calc(2.4 * var(--u)); margin-top: calc(3.4 * var(--u)); }
+.ex .ex-grp { opacity: 0; }
+.ex .ex-ga { animation-name: ex-ga; }
+.ex .ex-gb { animation-name: ex-gb; }
+.ex .ex-gh { margin-bottom: calc(0.8 * var(--u)); font-size: calc(1.4 * var(--u)); color: var(--muted); }
+.ex .ex-pill { padding: calc(0.15 * var(--u)) calc(0.8 * var(--u)); border-radius: calc(9 * var(--u)); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font: 500 calc(1.3 * var(--u)) var(--font-mono); }
+.ex .ex-gl { position: relative; display: grid; gap: calc(0.8 * var(--u)); margin: 0; padding: 0 0 0 calc(1.6 * var(--u)); list-style: none; }
+.ex .ex-gl::before { content: ""; position: absolute; left: calc(0.45 * var(--u)); top: calc(1.6 * var(--u)); bottom: calc(1.6 * var(--u)); width: calc(0.2 * var(--u)); border-radius: 1px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.ex .ex-gl li { position: relative; z-index: 0; display: flex; align-items: baseline; justify-content: space-between; gap: calc(1 * var(--u)); padding: calc(0.8 * var(--u)) calc(1.2 * var(--u)); border: 1px solid var(--line); border-radius: calc(1 * var(--u)); background: var(--paper); font-size: calc(1.6 * var(--u)); line-height: 1.5; }
+.ex .ex-gl li::after { content: ""; position: absolute; left: calc(-1.55 * var(--u)); top: calc(1.35 * var(--u)); width: calc(0.9 * var(--u)); height: calc(0.9 * var(--u)); border-radius: 50%; background: var(--accent); }
+.ex .ex-gl span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ex .ex-gl small { flex: none; font-size: calc(1.2 * var(--u)); color: var(--muted); }
+.ex .ex-g2 .ex-found { animation-name: ex-fnd; }
 
 /* --- scene 3: a web page, the Txtshell Capture popup, Save --- */
 .ex .ex-art h3 {
@@ -3549,6 +3570,11 @@ body[data-theme="dark"] .ex {
   .ex .ex-end p {
     max-width: calc(44 * var(--u));
   }
+
+  /* scene 2: two narrower groups, no dates */
+  .ex .ex-grps { gap: calc(1.4 * var(--u)); }
+  .ex .ex-gl small { display: none; }
+  .ex .ex-gl li { font-size: calc(1.45 * var(--u)); padding-inline: calc(0.9 * var(--u)); }
 }
 
 /* --- keyframes (% of 30 s; 1% = 0.3 s) --- */
@@ -3572,8 +3598,16 @@ body[data-theme="dark"] .ex {
 @keyframes ex-sv1 { 0%, 11% { opacity: 0; transform: translateY(calc(-2 * var(--u))) } 12.33%, 100% { opacity: 1; transform: translateY(0) } }
 @keyframes ex-ty1x { 0%, 11% { opacity: 1 } 11.67%, 100% { opacity: 0 } }
 @keyframes ex-ty2 { 0% { width: 0 } 22.33% { width: 0; animation-timing-function: steps(6, end) } 24.33%, 100% { width: 6ch } }
-@keyframes ex-dim { 0%, 25% { opacity: 1; max-height: calc(6 * var(--u)) } 25.83%, 100% { opacity: 0; max-height: 0; margin: 0; padding-block: 0; border-width: 0 } }
 @keyframes ex-hit { 0%, 24.83% { opacity: 0 } 25.33%, 100% { opacity: 1 } }
+/* scene 2: the timeline, its four dots, the two groups, "4 notes, connected" */
+@keyframes ex-tla { 0%, 25% { opacity: 0 } 25.67%, 100% { opacity: 1 } }
+@keyframes ex-d1 { 0%, 25.67% { opacity: 0; transform: scale(0) } 26.17%, 100% { opacity: 1; transform: scale(1) } }
+@keyframes ex-d2 { 0%, 26.17% { opacity: 0; transform: scale(0) } 26.67%, 100% { opacity: 1; transform: scale(1) } }
+@keyframes ex-d3 { 0%, 26.67% { opacity: 0; transform: scale(0) } 27.17%, 100% { opacity: 1; transform: scale(1) } }
+@keyframes ex-d4 { 0%, 27.17% { opacity: 0; transform: scale(0) } 27.67%, 100% { opacity: 1; transform: scale(1) } }
+@keyframes ex-ga { 0%, 27.83% { opacity: 0; transform: translateY(calc(1 * var(--u))) } 29%, 100% { opacity: 1; transform: translateY(0) } }
+@keyframes ex-gb { 0%, 29.33% { opacity: 0; transform: translateY(calc(1 * var(--u))) } 30.5%, 100% { opacity: 1; transform: translateY(0) } }
+@keyframes ex-fnd { 0%, 30.67% { opacity: 0 } 31.33%, 100% { opacity: 1 } }
 /* scene 3: the toolbar icon is clicked, the popup opens, the note is typed, Grab current page, Save */
 @keyframes ex-pulse { 0%, 42.33% { transform: scale(1) } 43% { transform: scale(1.35) } 43.67% { transform: scale(0.9) } 44%, 100% { transform: scale(1) } }
 @keyframes ex-pop { 0%, 43.67% { opacity: 0; transform: translateY(calc(-1 * var(--u))) } 44.33%, 50.67% { opacity: 1; transform: translateY(0) } 51.33%, 100% { opacity: 0; transform: translateY(0) } }
