@@ -3176,7 +3176,7 @@ body[data-theme="dark"] .ex {
 .ex .ex-d2 { animation-name: ex-d2; }
 .ex .ex-d3 { animation-name: ex-d3; }
 .ex .ex-d4 { animation-name: ex-d4; }
-.ex .ex-grps { display: grid; grid-template-columns: 1fr 1fr; gap: calc(2.4 * var(--u)); margin-top: calc(3.4 * var(--u)); }
+.ex .ex-grps { display: grid; grid-template-columns: 1fr 1fr; gap: calc(2.4 * var(--u)); margin-top: calc(2.6 * var(--u)); }
 .ex .ex-grp { opacity: 0; }
 .ex .ex-ga { animation-name: ex-ga; }
 .ex .ex-gb { animation-name: ex-gb; }
