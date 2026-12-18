@@ -1021,7 +1021,21 @@ function escapeToComposer() {
       focusEditorKeepingCaret();
       return;
     }
-    closePageMode();
+    // Saved and unchanged since: Esc also finishes the edit, as ⌘⏎ does in the normal editor — the
+    // composer comes back (with a new-note draft stashed when this note was opened, if there was one).
+    // The sealed draft goes the way it does after any save (queueSealedDraft, once no save is in flight).
+    if (state.editingEntryId && editorSaveStatus() === "saved") {
+      closePageMode({ focus: false });
+      state.editingEntryId = null;
+      setEditorValue("");
+      clearPlainDraft();
+      const restored = restoreStashedDraft();
+      composerHint.textContent = restored ? "Draft restored" : "Ready";
+      render();
+      focusComposer();
+      return;
+    }
+    closePageMode(); // unsaved changes: the text stays in the editor; its own Esc rules apply next
     return;
   }
   // The intro overlay sits above every other surface, so Esc dismisses it first.
