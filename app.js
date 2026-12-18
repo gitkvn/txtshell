@@ -5,6 +5,9 @@ const META_STORE = "meta";
 const DRAFT_KEY = "draft";
 // Unsaved new-block text displaced by a reopen (see stashComposerDraft).
 const DRAFT_STASH_KEY = "draft-stash";
+// The editor's unsaved text while the notes are encrypted, sealed with the vault key (see
+// queueSealedDraft). This device's IndexedDB meta only: never in the sync blob.
+const SEALED_DRAFT_KEY = "draft-sealed";
 const THEME_KEY = "txtshell-theme-v1";
 const WORD_COUNT_KEY = "txtshell-word-count-v1";
 const EDITOR_FONT_SIZE_KEY = "txtshell-editor-font-size";
@@ -316,13 +319,28 @@ const deleteModalBackdrop = document.querySelector("#deleteModalBackdrop");
 const deleteModalForm = document.querySelector("#deleteModalForm");
 const deleteModalTitle = document.querySelector("#deleteModalTitle");
 const deleteCancelButton = document.querySelector("#deleteCancelButton");
+const saveStateLabel = document.querySelector("#saveState");
 function setEditorValue(value) {
   entryInput.value = value;
   updateWordCount();
   updateEditorOverscroll();
+  queueSealedDraft();
+  refreshSaveState();
 }
 
 let draftSaveTimer = null;
+// The sealed draft and the Saved/Unsaved label (see queueSealedDraft, refreshSaveState).
+const SEALED_DRAFT_DELAY = 1000;
+let sealedDraftTimer = null;
+let sealedDraftSeq = 0; // a write whose encryption finishes after a newer write or delete doesn't land
+let sealedDraftStored = true; // unknown at load: assume a row may exist
+let composerSavesInFlight = 0; // a save's success, not the editor emptying, is what drops the draft
+const SAVE_STATE_FLASH_MS = 3000;
+const SAVE_KEY_LABEL = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘⏎" : "Ctrl+⏎";
+let saveStateFlashUntil = 0;
+let saveStateFlashTimer = null;
+const ESC_DISCARD_WINDOW_MS = 3000;
+let escDiscardArmedAt = 0;
 let deleteUndoTimer = null;
 let statusToastTimer = null;
 
@@ -664,7 +682,16 @@ function updateEditorOverscroll() {
 
 // A textarea can't report where its caret is, so lay the text up to the caret
 // out in an off-screen copy with the same box and font, and read the marker.
+// The copy is two blocks: everything before the caret's paragraph, and the
+// paragraph up to the caret. Typing inside a paragraph changes only the second,
+// and the browser keeps the first block's layout, so a keystroke lays out one
+// paragraph instead of the whole note (2026-12-18: 29 → <1 ms at 50,000 words).
+// The first block is rewritten only when the text before the paragraph changes
+// (Enter, a paste above, moving to another paragraph).
 let caretMirror = null;
+let caretMirrorBefore = null;
+let caretMirrorPara = null;
+let caretMirrorBeforeText = "";
 const CARET_MIRROR_PROPS = [
   "paddingTop", "paddingLeft", "paddingRight", "fontFamily", "fontSize", "fontWeight",
   "fontStyle", "fontVariant", "fontStretch", "lineHeight", "letterSpacing", "wordSpacing",
@@ -676,20 +703,43 @@ function caretLineBottom() {
     caretMirror = document.createElement("div");
     caretMirror.setAttribute("aria-hidden", "true");
     caretMirror.style.cssText = "position:absolute;top:0;left:-9999px;visibility:hidden;overflow:hidden;height:auto;box-sizing:border-box;border:0;";
+    caretMirrorBefore = document.createElement("div");
+    caretMirrorPara = document.createElement("div");
+    caretMirror.append(caretMirrorBefore, caretMirrorPara);
     document.body.appendChild(caretMirror);
   }
   const computed = getComputedStyle(entryInput);
   for (const prop of CARET_MIRROR_PROPS) {
-    caretMirror.style[prop] = computed[prop];
+    if (caretMirror.style[prop] !== computed[prop]) {
+      caretMirror.style[prop] = computed[prop];
+    }
   }
   // clientWidth is the text box plus padding, without the scrollbar.
-  caretMirror.style.width = `${entryInput.clientWidth}px`;
-  caretMirror.textContent = entryInput.value.slice(0, entryInput.selectionEnd ?? entryInput.value.length);
+  const width = `${entryInput.clientWidth}px`;
+  if (caretMirror.style.width !== width) {
+    caretMirror.style.width = width;
+  }
+  const value = entryInput.value;
+  const caret = entryInput.selectionEnd ?? value.length;
+  // (lastIndexOf with -1 still looks at index 0, so the caret at 0 is its own case.)
+  const paraStart = caret > 0 ? value.lastIndexOf("\n", caret - 1) + 1 : 0;
+  // Without the newline that ends it: the paragraph block starts on its own
+  // line anyway. An empty last line (the text before ends in "\n", or is
+  // empty) would collapse in a div, so it gets a zero-width space.
+  let before = paraStart > 0 ? value.slice(0, paraStart - 1) : "";
+  if (paraStart > 0 && (before === "" || before.endsWith("\n"))) {
+    before += "\u200b";
+  }
+  if (before !== caretMirrorBeforeText) {
+    caretMirrorBeforeText = before;
+    caretMirrorBefore.textContent = before;
+  }
+  caretMirrorPara.textContent = value.slice(paraStart, caret);
   // inline-block: the marker's box is the full line height, not the glyph's.
   const marker = document.createElement("span");
   marker.style.display = "inline-block";
   marker.textContent = "\u200b";
-  caretMirror.appendChild(marker);
+  caretMirrorPara.appendChild(marker);
   return marker.offsetTop + marker.offsetHeight;
 }
 
@@ -861,6 +911,9 @@ searchInput.addEventListener("input", (event) => {
 });
 
 searchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && isImeEvent(event)) {
+    return; // the input method's own Esc (cancel the candidate), not ours
+  }
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
@@ -889,9 +942,24 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
+  if (isImeEvent(event)) {
+    return; // the input method's own Esc (cancel the candidate), not ours
+  }
   event.preventDefault();
   escapeToComposer();
 });
+
+// While an input method (Japanese, Chinese, Korean…) is composing, Esc belongs to it.
+function isImeEvent(event) {
+  return event.isComposing || event.keyCode === 229;
+}
+
+// Back to the editor without moving the caret (focusComposer puts it at the end).
+function focusEditorKeepingCaret() {
+  if (!entryInput.disabled && document.activeElement !== entryInput) {
+    entryInput.focus({ preventScroll: true });
+  }
+}
 
 function focusComposer() {
   if (entryInput.disabled) {
@@ -965,6 +1033,24 @@ function escapeToComposer() {
     closeSearchMode();
     return;
   }
+
+  // An edit with unsaved changes is never discarded by one Esc (2026-12-18): a # / @ popup or the
+  // command list closes first; then the first Esc warns, and only a second one within 3 s discards.
+  if (state.editingEntryId && editorSaveStatus() === "unsaved") {
+    if (!commandPalette.hidden || !editorSuggestions.hidden) {
+      commandPalette.hidden = true;
+      editorSuggestions.hidden = true;
+      state.commandPaletteDismissed = true;
+      return;
+    }
+    if (Date.now() - escDiscardArmedAt > ESC_DISCARD_WINDOW_MS) {
+      escDiscardArmedAt = Date.now();
+      showStatusToast(`Unsaved changes. Esc again to discard, ${SAVE_KEY_LABEL} to save`, { duration: ESC_DISCARD_WINDOW_MS });
+      focusEditorKeepingCaret();
+      return;
+    }
+  }
+  escDiscardArmedAt = 0;
 
   // Plain composer: sweep all transient UI in one pass.
   if (state.targetCount !== null) {
@@ -1112,6 +1198,8 @@ entryInput.addEventListener("input", (event) => {
   }
   composerHint.textContent = state.editingEntryId ? "Editing block -> save updates" : "Ready";
   queueDraftSave();
+  queueSealedDraft();
+  escDiscardArmedAt = 0; // typing after the warning: the next Esc warns again
   updateWordCount();
   state.editorSelectedSuggestionIndex = 0;
   state.commandPaletteIndex = 0;
@@ -1301,7 +1389,8 @@ function createEntryFromText(text) {
     pinned: false,
   };
   state.entries.unshift(entry);
-  saveEntry(entry);
+  // Not a field of the block: a non-enumerable handle on the save, for the sealed draft.
+  Object.defineProperty(entry, "saving", { value: saveEntry(entry), enumerable: false, configurable: true });
   return entry;
 }
 
@@ -1672,9 +1761,9 @@ function submitComposer() {
       existingEntry.tags = extractTags(text);
       existingEntry.mentions = extractMentions(text);
       existingEntry.editedAt = new Date().toISOString();
-      saveEntry(existingEntry);
+      afterComposerSave(saveEntry(existingEntry));
       setEditorValue("");
-      clearDraft();
+      clearPlainDraft();
       composerHint.textContent = restoreStashedDraft() ? "Updated · draft restored" : "Updated";
       state.editingEntryId = null;
       render();
@@ -1682,9 +1771,9 @@ function submitComposer() {
     }
   }
 
-  createEntryFromText(text);
+  afterComposerSave(createEntryFromText(text).saving);
   setEditorValue("");
-  clearDraft();
+  clearPlainDraft();
   composerHint.textContent = restoreStashedDraft() ? "Saved · draft restored" : "Saved";
   render();
 
@@ -1741,6 +1830,7 @@ function handleGlobalShortcut(event) {
 }
 
 function render() {
+  refreshSaveState();
   // A locked vault has no readable blocks to count — the footer says so, rather than "Saved (0)",
   // which read as data loss on the manual run (plan §3). Covers both modes.
   savedCount.textContent = isVaultLocked()
@@ -2009,9 +2099,197 @@ function queueDraftSave() {
   }, DRAFT_SAVE_DELAY);
 }
 
-function clearDraft() {
+// The plaintext draft only (DRAFT_KEY, unencrypted notes).
+function clearPlainDraft() {
   window.clearTimeout(draftSaveTimer);
   saveMeta(DRAFT_KEY, "");
+}
+
+// The editor's text is gone on purpose (a command ran, an edit was discarded, sign out, /wipe):
+// both drafts go. Whatever unsaved text is left (a stashed new block) is sealed again.
+function clearDraft() {
+  clearPlainDraft();
+  dropSealedDraft();
+  queueSealedDraft();
+}
+
+// ---------- The sealed draft (2026-12-18) ----------
+// With encryption on, the plaintext draft is never kept, so text typed since the last ⌘⏎ used to
+// live only in the page: a closed tab, a crash or a lock lost it. It's now sealed instead, with the
+// same AES-GCM path and vault key as a block (encryptPlaintext): no new key, constant or format,
+// and nothing synced. The sealed JSON holds the editor text, the id of the block being edited and
+// the stashed new-block text, so an unlock puts the editor back as it was, as the same edit.
+// Written 1 s after typing stops, when the page is hidden, and on lock; deleted once the save of
+// that text succeeds, when an edit is discarded (Esc), on sign out, /wipe and account delete; any
+// key change drops it (rekeyVault) and the next tick seals it again under the new key.
+
+function canSealDraft() {
+  return Boolean(state.db && state.encryption.enabled && state.encryption.unlocked && state.encryption.masterKey);
+}
+
+// "unsaved" | "saved" (an open block, unchanged) | "" (an empty editor or a /command).
+function editorSaveStatus() {
+  const text = entryInput.value.trim();
+  if (state.editingEntryId) {
+    const entry = state.entries.find((item) => item.id === state.editingEntryId);
+    if (entry && text === entry.text.trim()) {
+      return "saved";
+    }
+    return "unsaved";
+  }
+  return text && !text.startsWith("/") ? "unsaved" : "";
+}
+
+function sealedDraftPayload() {
+  const stash = state.stashedDraft || null;
+  if (editorSaveStatus() !== "unsaved" && !stash) {
+    return null;
+  }
+  return { text: entryInput.value, editing: state.editingEntryId || null, stash };
+}
+
+function queueSealedDraft() {
+  if (!canSealDraft()) {
+    return;
+  }
+  window.clearTimeout(sealedDraftTimer);
+  sealedDraftTimer = window.setTimeout(sealedDraftTick, SEALED_DRAFT_DELAY);
+}
+
+// Decided when the timer fires, from the editor as it is then.
+function sealedDraftTick() {
+  window.clearTimeout(sealedDraftTimer);
+  sealedDraftTimer = null;
+  if (!canSealDraft()) {
+    return;
+  }
+  const payload = sealedDraftPayload();
+  if (payload) {
+    void writeSealedDraft(state.encryption.masterKey, payload);
+  } else if (composerSavesInFlight === 0) {
+    dropSealedDraft();
+  }
+}
+
+async function writeSealedDraft(key, payload) {
+  const seq = ++sealedDraftSeq;
+  let sealed;
+  try {
+    sealed = await encryptPlaintext(JSON.stringify(payload), key);
+  } catch {
+    return;
+  }
+  if (seq !== sealedDraftSeq || !state.db) {
+    return;
+  }
+  sealedDraftStored = true;
+  await saveMeta(SEALED_DRAFT_KEY, sealed).catch(() => {});
+}
+
+function dropSealedDraft() {
+  window.clearTimeout(sealedDraftTimer);
+  sealedDraftTimer = null;
+  sealedDraftSeq += 1;
+  if (!sealedDraftStored || !state.db) {
+    return;
+  }
+  sealedDraftStored = false;
+  void deleteMeta(SEALED_DRAFT_KEY).catch(() => {});
+}
+
+// Leaving the page (tab closed, switched away, phone asleep) seals now instead of in a second.
+function flushSealedDraft() {
+  if (sealedDraftTimer !== null) {
+    sealedDraftTick();
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushSealedDraft();
+  }
+});
+window.addEventListener("pagehide", flushSealedDraft);
+
+// After an unlock: the editor as it was when the page closed or the notes locked. A draft sealed
+// under another key (a key change raced it) can't be opened and is dropped.
+async function restoreSealedDraft() {
+  if (!canSealDraft()) {
+    return false;
+  }
+  const sealed = await getMeta(SEALED_DRAFT_KEY).catch(() => "");
+  if (!sealed) {
+    sealedDraftStored = false;
+    return false;
+  }
+  let payload = null;
+  try {
+    payload = JSON.parse(await decryptCiphertext(sealed, state.encryption.masterKey));
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload.text !== "string") {
+    dropSealedDraft();
+    return false;
+  }
+  if (entryInput.value.trim() || state.editingEntryId) {
+    return false; // something is in the editor already; the next tick seals that instead
+  }
+  const editing = typeof payload.editing === "string" && state.entries.some((entry) => entry.id === payload.editing)
+    ? payload.editing
+    : null;
+  let text = payload.text;
+  let stash = typeof payload.stash === "string" && payload.stash ? payload.stash : null;
+  if (!editing && !text.trim() && stash) {
+    text = stash;
+    stash = null;
+  }
+  state.editingEntryId = editing;
+  state.stashedDraft = stash;
+  setEditorValue(text);
+  entryInput.setSelectionRange(text.length, text.length);
+  composerHint.textContent = "Draft restored";
+  render();
+  revealComposerCaret();
+  return true;
+}
+
+// A ⌘⏎ save: the draft goes once the block is stored (encrypted, in IndexedDB), not before.
+function afterComposerSave(saving) {
+  composerSavesInFlight += 1;
+  saveStateFlashUntil = Date.now() + SAVE_STATE_FLASH_MS;
+  window.clearTimeout(saveStateFlashTimer);
+  saveStateFlashTimer = window.setTimeout(refreshSaveState, SAVE_STATE_FLASH_MS + 50);
+  Promise.resolve(saving).then(() => {
+    composerSavesInFlight -= 1;
+    if (composerSavesInFlight === 0 && canSealDraft() && !sealedDraftPayload()) {
+      dropSealedDraft();
+    }
+  }, () => {
+    composerSavesInFlight -= 1; // the sealed copy stays: the text it holds wasn't stored
+  });
+}
+
+// ---------- Saved / Unsaved, beside the Save block button ----------
+// "Unsaved · ⌘⏎ saves" while the editor holds text that isn't a saved block (just "Unsaved" on
+// touch, where the button is the way); "Saved" while an open block is unchanged, and for 3 s after
+// a save. Nothing for an empty editor or a /command. Only changes are announced, never keystrokes.
+function refreshSaveState() {
+  if (!saveStateLabel) {
+    return;
+  }
+  let status = isVaultLocked() ? "" : editorSaveStatus();
+  if (!status && Date.now() < saveStateFlashUntil) {
+    status = "saved";
+  }
+  const text = status === "unsaved"
+    ? (hasCoarsePointer() ? "Unsaved" : `Unsaved · ${SAVE_KEY_LABEL} saves`)
+    : (status === "saved" ? "Saved" : "");
+  if (saveStateLabel.textContent !== text) {
+    saveStateLabel.textContent = text;
+  }
+  if (saveStateLabel.dataset.state !== status) {
+    saveStateLabel.dataset.state = status;
+  }
 }
 
 // Reopen paths (/re, Edit, the pinned panel, /-tag, Shift+Enter) replace the
@@ -5090,6 +5368,12 @@ async function reencryptRecovered(outcome) {
 // This is the one path by which vault meta is ever written for a key change or
 // a mode change (Txtshell account join / leave / cached-wrap refresh).
 async function rekeyVault({ entries, key, flagged = state.unreadable, metaPuts = [], metaDeletes = [] }) {
+  // A sealed draft is under the old key: it goes in the same transaction, and the editor's text is
+  // sealed again a second later under whatever key the caller ends up with.
+  metaDeletes = [...metaDeletes, SEALED_DRAFT_KEY];
+  window.clearTimeout(sealedDraftTimer);
+  sealedDraftTimer = null;
+  sealedDraftSeq += 1;
   const records = entries === null ? [] : flagged.map(unreadableRecordOf);
   for (const entry of entries || []) {
     records.push(key
@@ -5139,6 +5423,8 @@ async function rekeyVault({ entries, key, flagged = state.unreadable, metaPuts =
       reject(error);
     }
   });
+  sealedDraftStored = false;
+  window.setTimeout(queueSealedDraft, 0); // after the caller has put the new key in place
 }
 
 // Deletes exactly the listed ids. Replaces the old "clear the whole store"
@@ -5182,7 +5468,17 @@ function updateLockButton() {
   }
 }
 
-function lockVault() {
+// keepDraft: the editor's unsaved text is sealed first (the key is still here), and comes back
+// after the next unlock. Sign out passes false: nothing of the editor stays behind.
+function lockVault({ keepDraft = true } = {}) {
+  if (keepDraft && canSealDraft()) {
+    const payload = sealedDraftPayload();
+    if (payload) {
+      void writeSealedDraft(state.encryption.masterKey, payload);
+    }
+  }
+  window.clearTimeout(sealedDraftTimer);
+  sealedDraftTimer = null;
   state.encryption.unlocked = false;
   state.encryption.masterKey = null;
   state.central.session = null; // an account session never outlives an unlocked tab
@@ -5195,7 +5491,7 @@ function lockVault() {
   state.pendingDeletedEntries = null;
   state.stashedDraft = null;
   setEditorValue("");
-  clearDraft();
+  clearPlainDraft();
   hidePinnedPanel();
   if (state.searchMode) {
     closeSearchMode();
@@ -6508,6 +6804,7 @@ async function handleUnlockSubmit(value, isRecovery) {
   composerHint.textContent = outcomeText ? `Unlocked — ${outcomeText}` : "Unlocked";
   render();
   entryInput.focus();
+  void restoreSealedDraft();
   signalReady();
   // Plaintext leftovers go back under the key now that the vault is open.
   void reencryptRecovered(outcome);
@@ -10872,6 +11169,7 @@ async function finishCentralUnlock(vk, { offline = false, rekeyed = false, deadE
   composerHint.textContent = hint;
   render();
   entryInput.focus();
+  void restoreSealedDraft();
   signalReady();
   void reencryptRecovered(outcome);
   if (offline) {
@@ -11584,7 +11882,8 @@ async function accountSignOut() {
   // unlock card. The cached wrap stays, so the next unlock is a sign-in (plan §8, manual-run
   // finding 4). The lock card says it was a sign-out (copy batch, 2026-10-13).
   state.central.signedOut = true;
-  lockVault();
+  state.stashedDraft = null;
+  lockVault({ keepDraft: false });
   composerHint.textContent = "Signed out.";
 }
 

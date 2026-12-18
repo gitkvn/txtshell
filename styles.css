@@ -486,6 +486,25 @@ button {
   flex: 0 0 auto;
 }
 
+/* Saved / Unsaved, left of Save block (2026-12-18). Muted; empty when there's
+   nothing to say. On a phone it sits at the left of the full-width row. */
+.save-dock {
+  gap: 12px;
+}
+
+.save-state {
+  margin-right: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.save-state:empty {
+  display: none;
+}
+
 .save-block-btn {
   border: 0.5px solid var(--line);
   border-radius: var(--radius);
@@ -1731,6 +1750,15 @@ kbd {
   .save-block-btn {
     width: 100%;
     min-height: 44px;
+  }
+
+  .save-state:not(:empty) + .save-block-btn {
+    width: auto;
+    flex: 1 1 auto;
+  }
+
+  .save-dock.is-floating .save-state:not(:empty) + .save-block-btn {
+    flex: 0 0 auto;
   }
 
   /* Floated above the keyboard: shrink back to an auto-width, right-aligned

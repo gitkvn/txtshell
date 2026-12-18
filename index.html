@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="./logo-shell.svg" />
     <!-- Bump ?v= on every deploy that changes the file — index.html is no-cache,
          so a new URL forces browsers past any stale cached copy. -->
-    <link rel="stylesheet" href="./styles.css?v=20261218-4" />
+    <link rel="stylesheet" href="./styles.css?v=20261218-5" />
     <!-- Decides before first paint whether the first-visit intro overlay shows,
          so neither first-timers nor returning users see a flash. -->
     <script src="./intro-boot.js?v=20260822-1"></script>
@@ -86,6 +86,7 @@
         </div>
         <span id="composerHint" class="composer-hint" hidden>Ready</span>
         <div id="saveDock" class="save-dock">
+          <span id="saveState" class="save-state" role="status" aria-live="polite"></span>
           <button id="saveBlockBtn" class="save-block-btn" type="button" aria-label="Save block">Save block</button>
         </div>
       </section>
@@ -500,7 +501,7 @@
     <script src="./qrcode.js" integrity="sha384-74+AUd6tbAWrmm+GTFCXAWWFlqfuBEui1i9+CR7l70syLHvWFw8UwtK7zdW19BZI" crossorigin="anonymous"></script>
     <script src="./bip39-english.js?v=20261008-1"></script>
     <script src="./central.js?v=20261101-2"></script>
-    <script src="./app.js?v=20261218-2"></script>
+    <script src="./app.js?v=20261218-3"></script>
     <script src="./explainer.js?v=20261217-1" defer></script>
   </body>
 </html>
