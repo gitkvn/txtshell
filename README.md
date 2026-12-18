@@ -27,7 +27,7 @@ Txtshell tab and encrypted there like any other note.
 | | |
 |---|---|
 | ⌘/Ctrl + ⏎ | save the block |
-| ⌘/Ctrl + K, or `word//` ⏎ | search (several words match only blocks containing all of them; `#tags` and `@mentions` work too) |
+| ⌘/Ctrl + K, or `word//` ⏎ | search (several words match only blocks containing all of them; `#tags` and `@mentions` work too). Results are grouped by shared tag, person, linked site or week, under a timeline; **List** shows them by date |
 | Shift + ⏎ on a result | edit it · ⌘/Ctrl + Shift + ⏎ or `/re` reopens the most recent block |
 | ⌘/Ctrl + Shift + F | find and replace in the editor |
 | Esc | back to the editor from anywhere |

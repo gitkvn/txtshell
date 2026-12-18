@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="./logo-shell.svg" />
     <!-- Bump ?v= on every deploy that changes the file — index.html is no-cache,
          so a new URL forces browsers past any stale cached copy. -->
-    <link rel="stylesheet" href="./styles.css?v=20261218-1" />
+    <link rel="stylesheet" href="./styles.css?v=20261218-2" />
     <!-- Decides before first paint whether the first-visit intro overlay shows,
          so neither first-timers nor returning users see a flash. -->
     <script src="./intro-boot.js?v=20260822-1"></script>
@@ -128,7 +128,10 @@
 
       <section id="searchMode" class="search-mode" hidden>
         <div class="search-mode-header">
-          <p id="searchModeLabel" class="search-mode-label">Search saved blocks</p>
+          <div class="search-mode-title">
+            <p id="searchModeLabel" class="search-mode-label" role="status" aria-live="polite">Search saved blocks</p>
+            <button id="searchFollowBack" class="search-follow-back" type="button" hidden></button>
+          </div>
           <div class="search-mode-actions">
             <button id="copySelectedButton" class="undo-button" type="button" hidden></button>
             <button id="mergeSelectedButton" class="undo-button" type="button" hidden></button>
@@ -139,10 +142,16 @@
         </div>
         <div class="search-mode-input-wrap">
           <label id="searchInputLabel" class="sr-only" for="searchInput">Search saved blocks</label>
-          <input id="searchInput" class="search-input" type="search" placeholder="Search saved blocks" />
+          <div class="search-input-row">
+            <input id="searchInput" class="search-input" type="search" placeholder="Search saved blocks" />
+            <div id="searchViewSwitch" class="search-view-switch" role="group" aria-label="Show results" hidden>
+              <button id="searchViewGrouped" type="button" aria-pressed="true">Grouped</button>
+              <button id="searchViewList" type="button" aria-pressed="false">List</button>
+            </div>
+          </div>
           <section id="searchSuggestions" class="search-suggestions" hidden aria-label="Search suggestions"></section>
         </div>
-        <section id="entryList" class="entry-list" aria-live="polite"></section>
+        <section id="entryList" class="entry-list" aria-label="Results"></section>
         <section id="aboutGuide" class="quick-reference qr-guide" hidden>
           <div class="qr-group">
             <p class="qr-title">What is txtshell?</p>
@@ -484,7 +493,7 @@
     <script src="./qrcode.js" integrity="sha384-74+AUd6tbAWrmm+GTFCXAWWFlqfuBEui1i9+CR7l70syLHvWFw8UwtK7zdW19BZI" crossorigin="anonymous"></script>
     <script src="./bip39-english.js?v=20261008-1"></script>
     <script src="./central.js?v=20261101-2"></script>
-    <script src="./app.js?v=20261218-1"></script>
+    <script src="./app.js?v=20261218-2"></script>
     <script src="./explainer.js?v=20261217-1" defer></script>
   </body>
 </html>

@@ -15,6 +15,21 @@ const SIGNED_IN_BEFORE_KEY = "txtshell-signed-in-before-v1";
 // The account (user id) whose 12 words were shown here and not yet saved (Continue after Download or
 // Copy). The next sign-in to that account on this browser shows a new set (2026-12-15).
 const WORDS_UNSAVED_KEY = "txtshell-words-unsaved-v1";
+// Search results view: "grouped" (default) or "list". This browser only, like the theme: never in
+// IndexedDB meta or the sync blob. The "txtshell" prefix means /wipe clears it.
+const SEARCH_VIEW_KEY = "txtshell-search-view-v1";
+// Connected search (2026-12-18-connected-search-proposal.md, option B).
+const GROUPED_MIN_RESULTS = 4; // fewer results are listed as they are
+const GROUPED_MAX_GROUPS = 6; // named groups; the rest go to "Other matches"
+const GROUPED_COMMON_SHARE = 0.6; // a tag, person or site on more than this share of the results forms no group
+const GROUPED_WEEK_DAYS = 7; // "Week of": 7 days from the window's first note
+const TIMELINE_DOT_GAP = 14; // px: closer dots stack upwards
+const TIMELINE_MAX_STACK = 4; // dots per stack; the rest become "+n"
+const SEARCH_RENDER_DEBOUNCE_AT = 1000; // notes: from here typing renders 80 ms after the last key
+const SEARCH_RENDER_DEBOUNCE_MS = 80;
+// Grouped view draws the first 300 cards (and always the selected one), then "Show all N results":
+// measured 2026-12-18, Grouped added ~77 ms over List at 5,000 results.
+const GROUPED_RENDER_CAP = 300;
 const SYM_RECENT_MAX = 10;
 const EDITOR_FONT_SIZE_MIN = 11;
 const EDITOR_FONT_SIZE_MAX = 24;
@@ -217,7 +232,14 @@ const state = {
   targetCount: null,
   counterAutoShown: false,
   selectedEntries: new Set(),
+  // "grouped" or "list" (SEARCH_VIEW_KEY).
+  searchView: readSearchViewSetting(),
+  // A followed "See all" thread: { from, fromInput, selectedId } to go back to. Memory only.
+  searchFollow: null,
+  // "Show all N results" was pressed for this search (Grouped view's GROUPED_RENDER_CAP).
+  searchShowAll: false,
 };
+let lastRenderedSearchKey = null; // render(): the search last drawn ("preset|search")
 
 const composerForm = document.querySelector("#composerForm");
 const entryInput = document.querySelector("#entryInput");
@@ -252,6 +274,10 @@ const exportButton = document.querySelector("#exportButton");
 const shortcutsLink = document.querySelector("#shortcutsLink");
 const searchUndoDeleteButton = document.querySelector("#searchUndoDeleteButton");
 const closeSearchButton = document.querySelector("#closeSearchButton");
+const searchViewSwitch = document.querySelector("#searchViewSwitch");
+const searchViewGrouped = document.querySelector("#searchViewGrouped");
+const searchViewList = document.querySelector("#searchViewList");
+const searchFollowBack = document.querySelector("#searchFollowBack");
 const statusToast = document.querySelector("#statusToast");
 const wordCountToggleButton = document.querySelector("#wordCountToggleButton");
 const themeToggleButton = document.querySelector("#themeToggleButton");
@@ -453,6 +479,20 @@ window.addEventListener("message", (event) => {
 new MutationObserver(() => {
   showStatusToast(composerHint.textContent.trim());
 }).observe(composerHint, { childList: true, characterData: true, subtree: true });
+
+for (const [button, view] of [[searchViewGrouped, "grouped"], [searchViewList, "list"]]) {
+  button.addEventListener("click", () => {
+    if (state.searchView === view) {
+      return;
+    }
+    setSearchView(view);
+    // The selected note stays selected; the list starts from the top in its new order.
+    render();
+    entryList.scrollTop = 0;
+    scrollSelectedIntoView();
+  });
+}
+searchFollowBack.addEventListener("click", backFromSearchThread);
 
 closeSearchButton.addEventListener("click", () => {
   closeSearchMode();
@@ -804,9 +844,19 @@ lockButton.addEventListener("click", () => {
   lockVault();
 });
 
+// Typing renders at once; from SEARCH_RENDER_DEBOUNCE_AT notes, 80 ms after the last key (drawing
+// thousands of cards per keystroke is what costs, not matching them).
+let searchRenderTimer = null;
 searchInput.addEventListener("input", (event) => {
   state.search = event.target.value.trim().toLowerCase();
   state.selectedSuggestionIndex = 0;
+  state.searchFollow = null; // typing leaves a followed thread: the box is the search again
+  state.searchShowAll = false;
+  window.clearTimeout(searchRenderTimer);
+  if (state.entries.length >= SEARCH_RENDER_DEBOUNCE_AT) {
+    searchRenderTimer = window.setTimeout(render, SEARCH_RENDER_DEBOUNCE_MS);
+    return;
+  }
   render();
 });
 
@@ -827,7 +877,9 @@ document.addEventListener("keydown", (event) => {
       // The walkthrough owns the keyboard: ←/→ step, buttons handle Enter.
       return;
     }
-    if (state.searchMode && event.target !== searchInput) {
+    // The timeline, the Grouped/List switch, "See all" and Back handle their own keys (Enter
+    // activates them; ←/→ move along the timeline), not the result list's.
+    if (state.searchMode && event.target !== searchInput && !event.target.closest?.(".search-timeline, .search-view-switch, .result-group-see-all, #searchFollowBack")) {
       handleSearchKeyboard(event);
       if (event.defaultPrevented) {
         return;
@@ -1724,12 +1776,20 @@ function render() {
   quickReference.hidden = state.preset !== "quickref";
   aboutGuide.hidden = state.preset !== "about";
   entryList.hidden = state.preset === "quickref" || state.preset === "about";
-  const filteredEntries = getFilteredEntries();
-  searchModeLabel.textContent = getSearchModeLabel(filteredEntries.length);
+  // A new search starts drawn up to Grouped view's cap again.
+  const searchKey = `${state.preset}|${state.search}`;
+  if (searchKey !== lastRenderedSearchKey) {
+    state.searchShowAll = false;
+    lastRenderedSearchKey = searchKey;
+  }
+  const layout = getSearchLayout();
+  const filteredEntries = layout.results;
+  setSearchModeLabel(getSearchModeLabel(filteredEntries.length, layout));
+  renderSearchViewControls(layout);
   entryList.innerHTML = "";
   renderSuggestions();
 
-  syncSelection(filteredEntries);
+  syncSelection(layout.display);
 
   if (!filteredEntries.length) {
     if (state.search) {
@@ -1746,6 +1806,10 @@ function render() {
     return;
   }
 
+  if (layout.grouped) {
+    renderGroupedEntries(entryList, layout, getActiveHighlightTerm());
+    return;
+  }
   renderEntries(entryList, filteredEntries, {
     selectResults: true,
     highlightTerm: getActiveHighlightTerm(),
@@ -1757,10 +1821,11 @@ function render() {
 
 function openSearchMode() {
   state.searchMode = true;
+  state.searchFollow = null; // every way into search starts a new one
   hidePinnedPanel();
   searchMode.hidden = false;
   composerForm.hidden = true;
-  syncSelection(getFilteredEntries());
+  syncSelection(getDisplayEntries());
   const isPresetMode = Boolean(state.preset);
   searchInput.hidden = isPresetMode;
   searchInputLabel.hidden = isPresetMode;
@@ -1771,6 +1836,9 @@ function openSearchMode() {
 
 function closeSearchMode() {
   state.searchMode = false;
+  state.searchFollow = null;
+  state.searchShowAll = false;
+  window.clearTimeout(searchRenderTimer);
   searchMode.hidden = true;
   composerForm.hidden = false;
   state.preset = null;
@@ -1859,6 +1927,11 @@ function updateClock() {
 }
 
 function formatTimestamp(value) {
+  // An imported note can carry any string as its date (imports only check the type); an invalid
+  // Date makes Intl throw, which used to stop the whole results list from rendering.
+  if (Number.isNaN(new Date(value).getTime())) {
+    return "No date";
+  }
   return new Intl.DateTimeFormat(undefined, {
     year: "numeric",
     month: "short",
@@ -2066,7 +2139,7 @@ function deleteEntry(entryId) {
   }
   removeEntry(entryId);
   composerHint.textContent = "Block deleted";
-  syncSelection(getFilteredEntries());
+  syncSelection(getDisplayEntries());
   render();
   deleteUndoTimer = window.setTimeout(() => {
     clearPendingDelete();
@@ -2083,6 +2156,22 @@ function getFilteredEntries() {
 // else is a case-insensitive substring of the block text.
 function parseSearchTerms(search) {
   return (search || "").toLowerCase().trim().split(RE_WHITESPACE).filter(Boolean);
+}
+
+function entryMatchesTerms(entry, terms) {
+  if (!terms.length) {
+    return true;
+  }
+  const loweredText = entry.text.toLowerCase();
+  return terms.every((term) => {
+    if (term.startsWith("#")) {
+      return (entry.tags || []).includes(term.slice(1));
+    }
+    if (term.startsWith("@")) {
+      return (entry.mentions || []).includes(term.slice(1));
+    }
+    return loweredText.includes(term);
+  });
 }
 
 function getEntriesForQuery({ preset = null, search = "" } = {}) {
@@ -2117,20 +2206,7 @@ function getEntriesForQuery({ preset = null, search = "" } = {}) {
     if (preset === "recent") {
       return entry.id === state.entries[0]?.id;
     }
-    const terms = parseSearchTerms(search);
-    if (!terms.length) {
-      return true;
-    }
-    const loweredText = entry.text.toLowerCase();
-    return terms.every((term) => {
-      if (term.startsWith("#")) {
-        return (entry.tags || []).includes(term.slice(1));
-      }
-      if (term.startsWith("@")) {
-        return (entry.mentions || []).includes(term.slice(1));
-      }
-      return loweredText.includes(term);
-    });
+    return entryMatchesTerms(entry, parseSearchTerms(search));
   });
 
   if (preset === "today-all" || preset === "yesterday-all" || preset === "week-all") {
@@ -2143,6 +2219,550 @@ function getEntriesForQuery({ preset = null, search = "" } = {}) {
 
   return filtered;
 }
+
+// ---------- connected search: grouped results and the timeline (2026-12-18-connected-search-proposal.md, B) ----------
+// Everything here is computed in memory from notes already decrypted into state.entries. Nothing is
+// stored except the Grouped/List choice (SEARCH_VIEW_KEY, localStorage), and nothing is logged.
+
+function readSearchViewSetting() {
+  try {
+    return window.localStorage.getItem(SEARCH_VIEW_KEY) === "list" ? "list" : "grouped";
+  } catch {
+    return "grouped";
+  }
+}
+
+function setSearchView(view, { persist = true } = {}) {
+  state.searchView = view === "list" ? "list" : "grouped";
+  if (persist) {
+    try {
+      window.localStorage.setItem(SEARCH_VIEW_KEY, state.searchView);
+    } catch {
+      // private mode: the choice lasts until the page closes
+    }
+  }
+}
+
+// A note's createdAt as a Date, or null when it is missing or malformed (same shape check as
+// entryFreshness: Date.parse alone accepts "9999junk").
+function entryDate(entry) {
+  const value = entry?.createdAt;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// Local calendar day number (days since the epoch, in this device's time zone).
+function localDayNumber(date) {
+  return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+}
+
+// Hostnames of the links in a note's text, "www." dropped: "Links to <site>".
+function linkHostsOf(text) {
+  const hosts = new Set();
+  for (const match of text.matchAll(RE_URL)) {
+    const raw = match[0];
+    try {
+      const host = new URL(raw.toLowerCase().startsWith("www.") ? `https://${raw}` : raw).hostname.toLowerCase().replace(/^www\./, "");
+      if (host) {
+        hosts.add(host);
+      }
+    } catch {
+      // not a URL after all
+    }
+  }
+  return [...hosts];
+}
+
+function formatShortDate(date, now = new Date()) {
+  const options = { day: "numeric", month: "short" };
+  if (date.getFullYear() !== now.getFullYear()) {
+    options.year = "numeric";
+  }
+  return new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+function formatFullDate(date) {
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(date);
+}
+
+// Groups the results by what connects them. `results` is in list order (newest first); the
+// returned groups are ordered by their first note's place in that list, and notes inside a group
+// keep list order, so the first card is always results[0] — the note Shift+Enter opens.
+// Each note is claimed once, in this order: shared tag, shared @person, link to the same site,
+// written within GROUPED_WEEK_DAYS of a window's first note; what's left is "Other matches".
+// Tags and people in the query, and any key on more than GROUPED_COMMON_SHARE of the results,
+// form no group. At most GROUPED_MAX_GROUPS named groups; each needs 2 or more notes.
+// Pure: no state, no DOM (gates:search calls it directly).
+function buildConnectedGroups(results, terms = [], { now = new Date() } = {}) {
+  const queryTags = new Set(terms.filter((t) => t.startsWith("#")).map((t) => t.slice(1)));
+  const queryMentions = new Set(terms.filter((t) => t.startsWith("@")).map((t) => t.slice(1)));
+  const position = new Map(results.map((entry, index) => [entry.id, index]));
+  const claimed = new Set();
+  const groups = [];
+  const tooCommon = (count) => count > results.length * GROUPED_COMMON_SHARE;
+
+  const kinds = [
+    { kind: "tag", keysOf: (entry) => (entry.tags || []).filter((tag) => !queryTags.has(tag)) },
+    { kind: "person", keysOf: (entry) => (entry.mentions || []).filter((name) => !queryMentions.has(name)) },
+    { kind: "site", keysOf: (entry) => linkHostsOf(entry.text) },
+  ];
+  for (const { kind, keysOf } of kinds) {
+    if (groups.length >= GROUPED_MAX_GROUPS) {
+      break;
+    }
+    const byKey = new Map();
+    for (const entry of results) {
+      for (const key of keysOf(entry)) {
+        if (!byKey.has(key)) {
+          byKey.set(key, []);
+        }
+        byKey.get(key).push(entry);
+      }
+    }
+    // Largest first (ties: alphabetical), each taking only notes no earlier group claimed.
+    const candidates = [...byKey].filter(([, list]) => !tooCommon(list.length));
+    candidates.sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+    for (const [key, list] of candidates) {
+      if (groups.length >= GROUPED_MAX_GROUPS) {
+        break;
+      }
+      const free = list.filter((entry) => !claimed.has(entry.id));
+      if (free.length < 2) {
+        continue;
+      }
+      free.forEach((entry) => claimed.add(entry.id));
+      groups.push({ kind, key, entries: free });
+    }
+  }
+
+  // "Week of": the remaining dated notes, oldest first, in windows of GROUPED_WEEK_DAYS calendar
+  // days (local time) that start at a note. A fixed window, so a daily journal doesn't chain into
+  // one months-long group.
+  if (groups.length < GROUPED_MAX_GROUPS) {
+    const dated = results
+      .filter((entry) => !claimed.has(entry.id))
+      .map((entry) => ({ entry, date: entryDate(entry) }))
+      .filter((item) => item.date)
+      .sort((a, b) => a.date - b.date);
+    let index = 0;
+    while (index < dated.length && groups.length < GROUPED_MAX_GROUPS) {
+      const firstDay = localDayNumber(dated[index].date);
+      let end = index + 1;
+      while (end < dated.length && localDayNumber(dated[end].date) - firstDay < GROUPED_WEEK_DAYS) {
+        end++;
+      }
+      if (end - index >= 2) {
+        const run = dated.slice(index, end);
+        run.forEach((item) => claimed.add(item.entry.id));
+        groups.push({ kind: "week", key: formatShortDate(dated[index].date, now), start: dated[index].date, entries: run.map((item) => item.entry) });
+      }
+      index = end;
+    }
+  }
+
+  const rest = results.filter((entry) => !claimed.has(entry.id));
+  if (rest.length) {
+    groups.push({ kind: "other", key: groups.length ? "Other matches" : "All matches", entries: rest });
+  }
+  for (const group of groups) {
+    group.entries.sort((a, b) => position.get(a.id) - position.get(b.id));
+    group.first = position.get(group.entries[0].id);
+  }
+  groups.sort((a, b) => a.first - b.first);
+  return groups;
+}
+
+// The timeline's layout for `entries` across `width` px. One calendar year → 12 month slices with
+// the year in the corner; several → one equal slice per year, alternate slices shaded, labels
+// thinned so none is narrower than ~32 px. Dots closer than TIMELINE_DOT_GAP stack upwards, at most
+// TIMELINE_MAX_STACK high; a dot with no room joins a "+n" above the stack that blocked it.
+// Pure: gates:search calls it directly.
+function buildTimeline(entries, width) {
+  const items = entries
+    .map((entry) => ({ entry, date: entryDate(entry) }))
+    .filter((item) => item.date)
+    .sort((a, b) => a.date - b.date);
+  const layout = { mode: "none", width, slices: [], dots: [], more: [], undated: entries.length - items.length, corner: "" };
+  if (!items.length || width <= 0) {
+    return layout;
+  }
+  const firstYear = items[0].date.getFullYear();
+  const lastYear = items[items.length - 1].date.getFullYear();
+  const yearFraction = (date) => {
+    const start = new Date(date.getFullYear(), 0, 1);
+    const next = new Date(date.getFullYear() + 1, 0, 1);
+    return (date - start) / (next - start);
+  };
+  let xOf;
+  if (firstYear === lastYear) {
+    layout.mode = "months";
+    layout.corner = String(firstYear);
+    const narrow = width < 380;
+    const monthName = new Intl.DateTimeFormat(undefined, { month: narrow ? "narrow" : "short" });
+    for (let month = 0; month < 12; month++) {
+      layout.slices.push({ x: (month / 12) * width, w: width / 12, label: monthName.format(new Date(firstYear, month, 1)), shaded: false });
+    }
+    xOf = (date) => {
+      const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+      return ((date.getMonth() + (date.getDate() - 0.5) / daysInMonth) / 12) * width;
+    };
+  } else {
+    layout.mode = "years";
+    const years = lastYear - firstYear + 1;
+    const slice = width / years;
+    const step = Math.max(1, Math.ceil(32 / slice));
+    for (let i = 0; i < years; i++) {
+      layout.slices.push({ x: i * slice, w: slice, label: i % step === 0 ? String(firstYear + i) : "", shaded: i % 2 === 1 });
+    }
+    xOf = (date) => (date.getFullYear() - firstYear + yearFraction(date)) * slice;
+  }
+
+  const edge = 5;
+  const lastXAtLevel = []; // the x of the latest dot on each level
+  const lastDotAtLevel = [];
+  const moreByDot = new Map();
+  for (const { entry, date } of items) {
+    const x = Math.min(width - edge, Math.max(edge, xOf(date)));
+    let level = 0;
+    while (level < TIMELINE_MAX_STACK && lastXAtLevel[level] !== undefined && x - lastXAtLevel[level] < TIMELINE_DOT_GAP) {
+      level++;
+    }
+    if (level < TIMELINE_MAX_STACK) {
+      const dot = { id: entry.id, x, level, date };
+      lastXAtLevel[level] = x;
+      lastDotAtLevel[level] = dot;
+      layout.dots.push(dot);
+      continue;
+    }
+    const top = lastDotAtLevel[TIMELINE_MAX_STACK - 1];
+    if (!moreByDot.has(top)) {
+      const more = { x: top.x, level: TIMELINE_MAX_STACK, ids: [], dates: [] };
+      moreByDot.set(top, more);
+      layout.more.push(more);
+    }
+    moreByDot.get(top).ids.push(entry.id);
+    moreByDot.get(top).dates.push(date);
+  }
+  return layout;
+}
+
+// What the results view shows, in on-screen order. ↑/↓, the default selection and copying a
+// multi-selection all follow `display`, so they match what's on screen in either view.
+function getSearchLayout() {
+  const results = getFilteredEntries();
+  const terms = parseSearchTerms(state.search);
+  const textSearch = !state.preset && terms.length > 0;
+  if (state.searchView !== "grouped" || !textSearch || results.length < GROUPED_MIN_RESULTS) {
+    return { grouped: false, tooFew: state.searchView === "grouped" && textSearch && results.length > 0, results, display: results, groups: [] };
+  }
+  // While a delete can still be undone, the deleted notes keep their places in the grouping, so
+  // the groups don't shuffle under the cursor and Undo puts the note back where it was.
+  const pending = (state.pendingDeletedEntries || [])
+    .map((record) => record.entry)
+    .filter((entry) => entryMatchesTerms(entry, terms) && !results.some((r) => r.id === entry.id));
+  let grouping = results;
+  if (pending.length) {
+    grouping = [...results];
+    for (const entry of pending) {
+      const at = grouping.findIndex((other) => other.createdAt < entry.createdAt);
+      grouping.splice(at === -1 ? grouping.length : at, 0, entry);
+    }
+  }
+  const pendingIds = new Set(pending.map((entry) => entry.id));
+  const groups = buildConnectedGroups(grouping, terms)
+    .map((group) => ({ ...group, entries: group.entries.filter((entry) => !pendingIds.has(entry.id)) }))
+    .filter((group) => group.entries.length);
+  return { grouped: true, tooFew: false, results, display: groups.flatMap((group) => group.entries), groups };
+}
+
+function getDisplayEntries() {
+  return getSearchLayout().display;
+}
+
+function countEntriesWith(kind, key) {
+  let count = 0;
+  for (const entry of state.entries) {
+    if ((kind === "tag" ? entry.tags : entry.mentions).includes(key)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function groupHeading(group) {
+  if (group.kind === "tag") return `#${group.key}`;
+  if (group.kind === "person") return `@${group.key}`;
+  if (group.kind === "site") return `Links to ${group.key}`;
+  if (group.kind === "week") return `Week of ${group.key}`;
+  return group.key;
+}
+
+// "See all": the search box becomes the thread (#family, @meera), so what's shown is always what
+// the box says; the status line offers the way back to the search it came from.
+function followSearchThread(term) {
+  if (!state.searchFollow) {
+    state.searchFollow = { from: state.search, fromInput: searchInput.value, selectedId: state.selectedEntryId };
+  }
+  state.search = term;
+  searchInput.value = term;
+  state.searchShowAll = false;
+  state.selectedEntryId = null;
+  state.selectedSuggestionIndex = 0;
+  syncSelection(getDisplayEntries());
+  render();
+  entryList.scrollTop = 0;
+  window.requestAnimationFrame(() => searchInput.focus());
+}
+
+function backFromSearchThread() {
+  const follow = state.searchFollow;
+  if (!follow) {
+    return;
+  }
+  state.searchFollow = null;
+  state.searchShowAll = false;
+  state.search = follow.from;
+  searchInput.value = follow.fromInput;
+  state.selectedEntryId = follow.selectedId;
+  syncSelection(getDisplayEntries());
+  render();
+  window.requestAnimationFrame(() => {
+    scrollSelectedIntoView();
+    searchInput.focus();
+  });
+}
+
+function renderGroupedEntries(container, layout, highlightTerm) {
+  const timeline = document.createElement("div");
+  timeline.className = "search-timeline";
+  container.appendChild(timeline);
+  renderSearchTimeline(timeline, layout.results);
+
+  // Draw the first GROUPED_RENDER_CAP cards, and always as far as the selected one.
+  const selectedAt = layout.display.findIndex((entry) => entry.id === state.selectedEntryId);
+  const limit = state.searchShowAll ? Infinity : Math.max(GROUPED_RENDER_CAP, selectedAt + 1);
+  let drawn = 0;
+  layout.groups.forEach((group, index) => {
+    if (drawn >= limit) {
+      return;
+    }
+    const section = document.createElement("section");
+    section.className = `result-group result-group-${group.kind}`;
+    const headingId = `result-group-${index}`;
+    section.setAttribute("aria-labelledby", headingId);
+    const head = document.createElement("div");
+    head.className = "result-group-head";
+    const heading = document.createElement("h3");
+    heading.id = headingId;
+    heading.className = "result-group-title";
+    const name = document.createElement("span");
+    name.className = group.kind === "tag" || group.kind === "person" ? "result-group-pill" : "result-group-name";
+    name.textContent = groupHeading(group);
+    const count = document.createElement("span");
+    count.className = "result-group-count";
+    count.textContent = `${group.entries.length} ${group.entries.length === 1 ? "note" : "notes"}`;
+    heading.append(name, " ", count);
+    head.appendChild(heading);
+    if (group.kind === "tag" || group.kind === "person") {
+      const term = `${group.kind === "tag" ? "#" : "@"}${group.key}`;
+      const total = countEntriesWith(group.kind, group.key);
+      if (total > group.entries.length) {
+        const seeAll = document.createElement("button");
+        seeAll.type = "button";
+        seeAll.className = "result-group-see-all";
+        seeAll.textContent = `See all ${total} ${term} notes`;
+        seeAll.addEventListener("click", (event) => {
+          event.stopPropagation();
+          followSearchThread(term);
+        });
+        head.appendChild(seeAll);
+      }
+    }
+    section.appendChild(head);
+    const items = document.createElement("div");
+    items.className = "result-group-items";
+    items.setAttribute("role", "list");
+    for (const entry of group.entries) {
+      if (drawn >= limit) {
+        break;
+      }
+      drawn++;
+      const item = document.createElement("div");
+      item.className = "result-group-item";
+      item.setAttribute("role", "listitem");
+      item.appendChild(buildEntryCard(entry, container, { selectResults: true, highlightTerm, mode: "search" }));
+      items.appendChild(item);
+    }
+    section.appendChild(items);
+    container.appendChild(section);
+  });
+  if (drawn < layout.display.length) {
+    const showAll = document.createElement("button");
+    showAll.type = "button";
+    showAll.className = "search-show-all";
+    showAll.textContent = `Show all ${layout.display.length} results`;
+    showAll.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const top = entryList.scrollTop;
+      state.searchShowAll = true;
+      render();
+      entryList.scrollTop = top;
+    });
+    container.appendChild(showAll);
+  }
+}
+
+// The timeline above grouped results: one Tab stop; ←/→ (Home/End) move between dots, Enter or a
+// click jumps to the note, selects it and outlines it briefly.
+let timelineRendered = null; // { element, entries, width } for re-layout on resize
+function renderSearchTimeline(element, entries) {
+  element.innerHTML = "";
+  const track = document.createElement("div");
+  track.className = "tl-track";
+  element.appendChild(track);
+  const width = track.clientWidth;
+  timelineRendered = { element, entries, width };
+  const layout = buildTimeline(entries, width);
+  if (layout.mode === "none") {
+    element.hidden = true;
+    return;
+  }
+  element.hidden = false;
+  element.dataset.mode = layout.mode;
+  const dated = layout.dots.map((dot) => dot.date).concat(layout.more.flatMap((more) => more.dates)).sort((a, b) => a - b);
+  const firstYear = dated[0].getFullYear();
+  const lastYear = dated[dated.length - 1].getFullYear();
+  element.setAttribute("role", "group");
+  element.setAttribute("aria-label", `Timeline of ${dated.length} ${dated.length === 1 ? "result" : "results"}, ${firstYear === lastYear ? firstYear : `${firstYear} to ${lastYear}`}. Left and right arrows move between notes.`);
+
+  const levels = Math.max(0, ...layout.dots.map((dot) => dot.level), ...layout.more.map((more) => more.level));
+  track.style.height = `${16 + levels * 9}px`;
+  const labels = document.createElement("div");
+  labels.className = "tl-labels";
+  labels.setAttribute("aria-hidden", "true");
+  for (const slice of layout.slices) {
+    if (slice.shaded) {
+      const shade = document.createElement("div");
+      shade.className = "tl-shade";
+      shade.style.left = `${slice.x}px`;
+      shade.style.width = `${slice.w}px`;
+      track.appendChild(shade);
+    }
+    const label = document.createElement("span");
+    label.className = "tl-label";
+    label.style.left = `${slice.x}px`;
+    label.style.width = `${slice.w}px`;
+    label.textContent = slice.label;
+    labels.appendChild(label);
+  }
+  const axis = document.createElement("div");
+  axis.className = "tl-axis";
+  track.appendChild(axis);
+
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+  const firstWords = (id) => {
+    const entry = byId.get(id);
+    const text = (entry?.text || "").replace(/\s+/g, " ").trim();
+    return text.length > 48 ? `${text.slice(0, 47)}…` : text;
+  };
+  const buttons = [];
+  for (const dot of layout.dots) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tl-dot";
+    button.dataset.entryId = dot.id;
+    button.style.left = `${dot.x}px`;
+    button.style.bottom = `${2 + dot.level * 9}px`;
+    button.setAttribute("aria-label", `${formatFullDate(dot.date)}: ${firstWords(dot.id)}`);
+    button.title = formatFullDate(dot.date);
+    buttons.push({ x: dot.x, level: dot.level, button, id: dot.id });
+  }
+  for (const more of layout.more) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tl-more";
+    button.dataset.entryId = more.ids[0];
+    button.style.left = `${more.x}px`;
+    button.style.bottom = `${2 + more.level * 9}px`;
+    button.textContent = `+${more.ids.length}`;
+    button.setAttribute("aria-label", `${more.ids.length} more ${more.ids.length === 1 ? "note" : "notes"} from ${formatFullDate(more.dates[0])}`);
+    buttons.push({ x: more.x, level: more.level, button, id: more.ids[0] });
+  }
+  buttons.sort((a, b) => a.x - b.x || a.level - b.level);
+  buttons.forEach(({ button, id }, index) => {
+    button.tabIndex = index === 0 ? 0 : -1;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      buttons.forEach((other) => { other.button.tabIndex = -1; });
+      button.tabIndex = 0;
+      jumpToSearchResult(id);
+    });
+    track.appendChild(button);
+  });
+  track.addEventListener("keydown", (event) => {
+    const index = buttons.findIndex((item) => item.button === document.activeElement);
+    if (index === -1) {
+      return;
+    }
+    const target = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+    if (target === undefined) {
+      return;
+    }
+    event.preventDefault();
+    const next = buttons[Math.min(Math.max(target, 0), buttons.length - 1)].button;
+    buttons.forEach((item) => { item.button.tabIndex = -1; });
+    next.tabIndex = 0;
+    next.focus();
+  });
+  element.appendChild(labels);
+  if (layout.corner) {
+    const corner = document.createElement("span");
+    corner.className = "tl-corner";
+    corner.setAttribute("aria-hidden", "true");
+    corner.textContent = layout.corner;
+    element.appendChild(corner);
+  }
+  if (layout.undated) {
+    const undated = document.createElement("p");
+    undated.className = "tl-undated";
+    undated.textContent = `${layout.undated} ${layout.undated === 1 ? "note" : "notes"} without a date`;
+    element.appendChild(undated);
+  }
+}
+
+function jumpToSearchResult(entryId) {
+  if (!entryList.querySelector(`.entry-card[data-entry-id="${CSS.escape(entryId)}"]`)) {
+    state.selectedEntryId = entryId; // past the drawn cards: render as far as it
+    render();
+  }
+  const card = entryList.querySelector(`.entry-card[data-entry-id="${CSS.escape(entryId)}"]`);
+  if (!card) {
+    return;
+  }
+  moveSelection(entryId);
+  const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+  card.classList.remove("is-flash");
+  void card.offsetWidth; // restart the outline if it's still showing
+  card.classList.add("is-flash");
+  window.setTimeout(() => card.classList.remove("is-flash"), 1400);
+}
+
+// The timeline is laid out in px: a width change (rotation, a resized window) lays it out again
+// without re-rendering the cards (which would collapse an expanded one).
+window.addEventListener("resize", () => {
+  const rendered = timelineRendered;
+  if (!state.searchMode || !rendered || !rendered.element.isConnected) {
+    return;
+  }
+  const track = rendered.element.querySelector(".tl-track");
+  if (track && track.clientWidth !== rendered.width) {
+    renderSearchTimeline(rendered.element, rendered.entries);
+  }
+});
 
 function syncSelection(entries) {
   if (!entries.length) {
@@ -2201,7 +2821,8 @@ function handleSearchKeyboard(event) {
     }
   }
 
-  const entries = getFilteredEntries();
+  // On-screen order: in Grouped view the cards are ordered by group, not by date.
+  const entries = getDisplayEntries();
   if (!entries.length) {
     return;
   }
@@ -2256,7 +2877,11 @@ function moveSelection(newId) {
   const oldCard = entryList.querySelector(".entry-card.is-selected");
   if (oldCard) oldCard.classList.remove("is-selected");
   state.selectedEntryId = newId;
-  const newCard = entryList.querySelector(`.entry-card[data-entry-id="${newId}"]`);
+  let newCard = entryList.querySelector(`.entry-card[data-entry-id="${newId}"]`);
+  if (!newCard && state.searchMode) {
+    render(); // past Grouped view's drawn cards: render() draws as far as the selection
+    newCard = entryList.querySelector(`.entry-card[data-entry-id="${newId}"]`);
+  }
   if (newCard) newCard.classList.add("is-selected");
   newCard?.scrollIntoView({ block: "nearest" });
 }
@@ -2312,7 +2937,11 @@ async function copyBlockText(text, hint, button) {
 // Joins the multi-selected blocks (in list order) with a blank line between.
 function copySelectedEntries() {
   pruneStaleSelections();
-  const selected = state.entries.filter((entry) => state.selectedEntries.has(entry.id));
+  // On-screen order first (Grouped view orders by group), then any selected note the current
+  // search no longer shows, in list order.
+  const shown = state.searchMode ? getDisplayEntries().filter((entry) => state.selectedEntries.has(entry.id)) : [];
+  const shownIds = new Set(shown.map((entry) => entry.id));
+  const selected = shown.concat(state.entries.filter((entry) => state.selectedEntries.has(entry.id) && !shownIds.has(entry.id)));
   if (!selected.length) {
     return;
   }
@@ -2495,7 +3124,7 @@ function performBulkDelete() {
   state.selectedEntries.clear();
   deleteModal.hidden = true;
   composerHint.textContent = `Deleted ${records.length} blocks`;
-  syncSelection(getFilteredEntries());
+  syncSelection(getDisplayEntries());
   render();
   deleteUndoTimer = window.setTimeout(() => {
     clearPendingDelete();
@@ -2503,7 +3132,30 @@ function performBulkDelete() {
   }, DELETE_UNDO_TIMEOUT);
 }
 
-function getSearchModeLabel(count) {
+// The status line is the search view's live region (not the list), so it only changes when its
+// words do.
+function setSearchModeLabel(text) {
+  if (searchModeLabel.textContent !== text) {
+    searchModeLabel.textContent = text;
+  }
+}
+
+function renderSearchViewControls(layout) {
+  const textSearch = !state.preset && parseSearchTerms(state.search).length > 0;
+  searchViewSwitch.hidden = !textSearch;
+  searchViewGrouped.setAttribute("aria-pressed", String(state.searchView === "grouped"));
+  searchViewList.setAttribute("aria-pressed", String(state.searchView === "list"));
+  const follow = state.searchFollow;
+  searchFollowBack.hidden = !follow;
+  if (follow) {
+    const from = follow.fromInput.trim();
+    const shortFrom = from.length > 24 ? `${from.slice(0, 23)}…` : from;
+    searchFollowBack.textContent = `Back to “${shortFrom}”`;
+  }
+  entryList.classList.toggle("is-grouped", layout.grouped);
+}
+
+function getSearchModeLabel(count, layout = null) {
   const suffix = count !== undefined && state.preset !== "quickref" && state.preset !== "about"
     ? ` (${count})`
     : "";
@@ -2537,7 +3189,17 @@ function getSearchModeLabel(count) {
   if (state.preset === "pinned") {
     return `Pinned${suffix}`;
   }
+  if (state.search && state.searchFollow) {
+    return `Following ${state.search}${suffix}`;
+  }
   if (state.search) {
+    if (layout?.grouped) {
+      const named = layout.groups.filter((group) => group.kind !== "other").length;
+      return named ? `Results${suffix} · ${named} ${named === 1 ? "group" : "groups"}` : `Results${suffix}`;
+    }
+    if (layout?.tooFew && count < GROUPED_MIN_RESULTS) {
+      return `Results${suffix} · too few to group`;
+    }
     return `Results${suffix}`;
   }
   return `Search saved blocks${suffix}`;
@@ -2690,7 +3352,7 @@ function olderVersionMarker(entry) {
 }
 
 function renderEntries(container, entries, options = {}) {
-  const { selectResults = false, highlightTerm = "", mode = "search", groupLabel = getDateGroup } = options;
+  const { groupLabel = getDateGroup } = options;
   let lastGroup = null;
 
   entries.forEach((entry) => {
@@ -2702,191 +3364,197 @@ function renderEntries(container, entries, options = {}) {
       container.appendChild(divider);
       lastGroup = group;
     }
+    container.appendChild(buildEntryCard(entry, container, options));
+  });
+}
 
-    const fragment = entryTemplate.content.cloneNode(true);
-    const card = fragment.querySelector(".entry-card");
-    const body = fragment.querySelector(".entry-body");
-    const tagsContainer = fragment.querySelector(".entry-tags");
-    const expandButton = fragment.querySelector(".expand-button");
-    fragment.querySelector(".entry-timestamp").textContent = formatTimestamp(entry.createdAt);
-    body.innerHTML = renderBlockHtml(entry.text, highlightTerm);
-    card.dataset.entryId = entry.id;
-    if (typeof entry.olderVersionOf === "string") body.before(olderVersionMarker(entry));
+// One result card. `container` is the list root the card's selection handlers clear (#entryList,
+// also when the card sits inside a group).
+function buildEntryCard(entry, container, options = {}) {
+  const { selectResults = false, highlightTerm = "", mode = "search" } = options;
+  const fragment = entryTemplate.content.cloneNode(true);
+  const card = fragment.querySelector(".entry-card");
+  const body = fragment.querySelector(".entry-body");
+  const tagsContainer = fragment.querySelector(".entry-tags");
+  const expandButton = fragment.querySelector(".expand-button");
+  fragment.querySelector(".entry-timestamp").textContent = formatTimestamp(entry.createdAt);
+  body.innerHTML = renderBlockHtml(entry.text, highlightTerm);
+  card.dataset.entryId = entry.id;
+  if (typeof entry.olderVersionOf === "string") body.before(olderVersionMarker(entry));
 
-    if (selectResults && entry.id === state.selectedEntryId) {
-      card.classList.add("is-selected");
-    }
+  if (selectResults && entry.id === state.selectedEntryId) {
+    card.classList.add("is-selected");
+  }
 
-    if (mode === "search" && state.selectedEntries.has(entry.id)) {
-      card.classList.add("is-multi-selected");
-    }
+  if (mode === "search" && state.selectedEntries.has(entry.id)) {
+    card.classList.add("is-multi-selected");
+  }
 
-    if (mode === "search") {
-      card.addEventListener("click", (event) => {
-        if (!event.shiftKey) {
-          return;
-        }
-        // Links are deliberately not excluded: Shift+click on one selects the
-        // block (preventDefault below also stops Safari's "Add to Reading List").
-        if (event.target.closest(".pin-button, .edit-button, .copy-button, .delete-button, .expand-button, .tag-chip")) {
-          return;
-        }
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (state.selectedEntries.has(entry.id)) {
-          state.selectedEntries.delete(entry.id);
-        } else {
-          state.selectedEntries.add(entry.id);
-        }
-        render();
-      }, true);
-    }
-
-    const tags = entry.tags;
-    const mentions = entry.mentions;
-    if (!tags.length && !mentions.length) {
-      tagsContainer.hidden = true;
-    } else {
-      tagsContainer.hidden = false;
-      tags.forEach((tag) => {
-        const tagChip = document.createElement("button");
-        tagChip.className = "tag-chip";
-        tagChip.type = "button";
-        tagChip.textContent = `#${tag}`;
-        tagChip.addEventListener("click", (event) => {
-          event.stopPropagation();
-          openFocusedSearch(`#${tag}`, `Tag: #${tag}`);
-        });
-        tagsContainer.appendChild(tagChip);
-      });
-
-      mentions.forEach((mention) => {
-        const mentionChip = document.createElement("button");
-        mentionChip.className = "tag-chip mention-chip";
-        mentionChip.type = "button";
-        mentionChip.textContent = `@${mention}`;
-        mentionChip.addEventListener("click", (event) => {
-          event.stopPropagation();
-          openFocusedSearch(`@${mention}`, `Mention: @${mention}`);
-        });
-        tagsContainer.appendChild(mentionChip);
-      });
-    }
-
-    const isLongEntry = entry.text.length > 280 || entry.text.split("\n").length > 6;
-    if (isLongEntry) {
-      // Shown only while expanded (CSS hides it on .collapsed cards).
-      const words = entry.text.trim() ? entry.text.trim().split(RE_WHITESPACE).length : 0;
-      const stats = fragment.querySelector(".entry-stats");
-      stats.textContent = `${words} ${words === 1 ? "word" : "words"}`;
-      stats.hidden = false;
-    }
-    if (!isLongEntry) {
-      card.classList.remove("collapsed");
-      expandButton.hidden = true;
-      if (selectResults) {
-        card.addEventListener("click", (event) => {
-          if (event.target.closest(".entry-body")) {
-            return;
-          }
-          if (window.getSelection().toString()) {
-            return;
-          }
-          state.selectedEntryId = entry.id;
-          container.querySelectorAll(".entry-card.is-selected").forEach((el) => {
-            if (el !== card) el.classList.remove("is-selected");
-          });
-          card.classList.add("is-selected");
-        });
-      }
-    } else {
-      const toggleExpanded = () => {
-        const isCollapsed = card.classList.toggle("collapsed");
-        expandButton.textContent = isCollapsed ? "Expand" : "Collapse";
-        expandButton.setAttribute("aria-expanded", String(!isCollapsed));
-      };
-
-      expandButton.addEventListener("click", (event) => {
-        event.stopPropagation();
-        toggleExpanded();
-      });
-
-      if (selectResults) {
-        card.addEventListener("click", (event) => {
-          if (event.target.closest("a")) {
-            return;
-          }
-          if (window.getSelection().toString()) {
-            return;
-          }
-          const isCollapsed = card.classList.contains("collapsed");
-          if (!isCollapsed && event.target.closest(".entry-body")) {
-            return;
-          }
-          state.selectedEntryId = entry.id;
-          container.querySelectorAll(".entry-card.is-selected").forEach((el) => {
-            if (el !== card) el.classList.remove("is-selected");
-          });
-          card.classList.add("is-selected");
-          toggleExpanded();
-        });
-      }
-    }
-
-    const pinButton = fragment.querySelector(".pin-button");
-    const applyPinState = () => {
-      const isPinned = entry.pinned === true;
-      pinButton.textContent = isPinned ? "★" : "☆";
-      pinButton.setAttribute("aria-pressed", String(isPinned));
-      pinButton.setAttribute("aria-label", isPinned ? "Unpin block" : "Pin block");
-      pinButton.setAttribute("title", isPinned ? "Unpin block" : "Pin block");
-    };
-    applyPinState();
-    pinButton.addEventListener("click", (event) => {
-      event.stopPropagation();
-      entry.pinned = !entry.pinned;
-      entry.editedAt = new Date().toISOString();
-      saveEntry(entry);
-      applyPinState();
-      composerHint.textContent = entry.pinned ? "Pinned" : "Unpinned";
-      if (state.preset === "pinned") {
-        render();
-      }
-    });
-
-    fragment.querySelector(".copy-button").addEventListener("click", (event) => {
-      event.stopPropagation();
-      copyBlockText(entry.text, "Block copied", event.currentTarget);
-    });
-    fragment.querySelector(".edit-button").addEventListener("click", (event) => {
-      event.stopPropagation();
-      reopenEntryInEditor(entry.id);
-    });
-    const deleteButton = fragment.querySelector(".delete-button");
-    let deleteConfirmTimer = null;
-    deleteButton.addEventListener("click", (event) => {
-      event.stopPropagation();
-      if (deleteButton.dataset.confirm === "true") {
-        window.clearTimeout(deleteConfirmTimer);
-        deleteEntry(entry.id);
+  if (mode === "search") {
+    card.addEventListener("click", (event) => {
+      if (!event.shiftKey) {
         return;
       }
-      deleteButton.dataset.confirm = "true";
-      deleteButton.textContent = "Sure?";
-      deleteButton.classList.add("is-confirming");
-      deleteConfirmTimer = window.setTimeout(() => {
-        deleteButton.dataset.confirm = "";
-        deleteButton.textContent = "Delete";
-        deleteButton.classList.remove("is-confirming");
-      }, DELETE_CONFIRM_TIMEOUT);
+      // Links are deliberately not excluded: Shift+click on one selects the
+      // block (preventDefault below also stops Safari's "Add to Reading List").
+      if (event.target.closest(".pin-button, .edit-button, .copy-button, .delete-button, .expand-button, .tag-chip")) {
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (state.selectedEntries.has(entry.id)) {
+        state.selectedEntries.delete(entry.id);
+      } else {
+        state.selectedEntries.add(entry.id);
+      }
+      render();
+    }, true);
+  }
+
+  const tags = entry.tags;
+  const mentions = entry.mentions;
+  if (!tags.length && !mentions.length) {
+    tagsContainer.hidden = true;
+  } else {
+    tagsContainer.hidden = false;
+    tags.forEach((tag) => {
+      const tagChip = document.createElement("button");
+      tagChip.className = "tag-chip";
+      tagChip.type = "button";
+      tagChip.textContent = `#${tag}`;
+      tagChip.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openFocusedSearch(`#${tag}`, `Tag: #${tag}`);
+      });
+      tagsContainer.appendChild(tagChip);
     });
+
+    mentions.forEach((mention) => {
+      const mentionChip = document.createElement("button");
+      mentionChip.className = "tag-chip mention-chip";
+      mentionChip.type = "button";
+      mentionChip.textContent = `@${mention}`;
+      mentionChip.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openFocusedSearch(`@${mention}`, `Mention: @${mention}`);
+      });
+      tagsContainer.appendChild(mentionChip);
+    });
+  }
+
+  const isLongEntry = entry.text.length > 280 || entry.text.split("\n").length > 6;
+  if (isLongEntry) {
+    // Shown only while expanded (CSS hides it on .collapsed cards).
+    const words = entry.text.trim() ? entry.text.trim().split(RE_WHITESPACE).length : 0;
+    const stats = fragment.querySelector(".entry-stats");
+    stats.textContent = `${words} ${words === 1 ? "word" : "words"}`;
+    stats.hidden = false;
+  }
+  if (!isLongEntry) {
+    card.classList.remove("collapsed");
+    expandButton.hidden = true;
     if (selectResults) {
-      card.addEventListener("mousedown", () => {
+      card.addEventListener("click", (event) => {
+        if (event.target.closest(".entry-body")) {
+          return;
+        }
+        if (window.getSelection().toString()) {
+          return;
+        }
         state.selectedEntryId = entry.id;
+        container.querySelectorAll(".entry-card.is-selected").forEach((el) => {
+          if (el !== card) el.classList.remove("is-selected");
+        });
+        card.classList.add("is-selected");
       });
     }
-    container.appendChild(fragment);
+  } else {
+    const toggleExpanded = () => {
+      const isCollapsed = card.classList.toggle("collapsed");
+      expandButton.textContent = isCollapsed ? "Expand" : "Collapse";
+      expandButton.setAttribute("aria-expanded", String(!isCollapsed));
+    };
+
+    expandButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleExpanded();
+    });
+
+    if (selectResults) {
+      card.addEventListener("click", (event) => {
+        if (event.target.closest("a")) {
+          return;
+        }
+        if (window.getSelection().toString()) {
+          return;
+        }
+        const isCollapsed = card.classList.contains("collapsed");
+        if (!isCollapsed && event.target.closest(".entry-body")) {
+          return;
+        }
+        state.selectedEntryId = entry.id;
+        container.querySelectorAll(".entry-card.is-selected").forEach((el) => {
+          if (el !== card) el.classList.remove("is-selected");
+        });
+        card.classList.add("is-selected");
+        toggleExpanded();
+      });
+    }
+  }
+
+  const pinButton = fragment.querySelector(".pin-button");
+  const applyPinState = () => {
+    const isPinned = entry.pinned === true;
+    pinButton.textContent = isPinned ? "★" : "☆";
+    pinButton.setAttribute("aria-pressed", String(isPinned));
+    pinButton.setAttribute("aria-label", isPinned ? "Unpin block" : "Pin block");
+    pinButton.setAttribute("title", isPinned ? "Unpin block" : "Pin block");
+  };
+  applyPinState();
+  pinButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    entry.pinned = !entry.pinned;
+    entry.editedAt = new Date().toISOString();
+    saveEntry(entry);
+    applyPinState();
+    composerHint.textContent = entry.pinned ? "Pinned" : "Unpinned";
+    if (state.preset === "pinned") {
+      render();
+    }
   });
+
+  fragment.querySelector(".copy-button").addEventListener("click", (event) => {
+    event.stopPropagation();
+    copyBlockText(entry.text, "Block copied", event.currentTarget);
+  });
+  fragment.querySelector(".edit-button").addEventListener("click", (event) => {
+    event.stopPropagation();
+    reopenEntryInEditor(entry.id);
+  });
+  const deleteButton = fragment.querySelector(".delete-button");
+  let deleteConfirmTimer = null;
+  deleteButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (deleteButton.dataset.confirm === "true") {
+      window.clearTimeout(deleteConfirmTimer);
+      deleteEntry(entry.id);
+      return;
+    }
+    deleteButton.dataset.confirm = "true";
+    deleteButton.textContent = "Sure?";
+    deleteButton.classList.add("is-confirming");
+    deleteConfirmTimer = window.setTimeout(() => {
+      deleteButton.dataset.confirm = "";
+      deleteButton.textContent = "Delete";
+      deleteButton.classList.remove("is-confirming");
+    }, DELETE_CONFIRM_TIMEOUT);
+  });
+  if (selectResults) {
+    card.addEventListener("mousedown", () => {
+      state.selectedEntryId = entry.id;
+    });
+  }
+  return fragment;
 }
 
 function getInlineQuery() {
@@ -3334,6 +4002,7 @@ function applySuggestion(suggestion) {
   const terms = state.search.split(RE_WHITESPACE);
   terms[terms.length - 1] = suggestion;
   const nextSearch = terms.join(" ");
+  state.searchFollow = null;
   state.search = nextSearch;
   state.selectedSuggestionIndex = 0;
   searchInput.value = nextSearch;

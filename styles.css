@@ -3599,3 +3599,316 @@ body[data-theme="dark"] .ex {
   height: 0;
   overflow: hidden;
 }
+
+/* ---------- Connected search (2026-12-18): Grouped/List switch, timeline, result groups ----------
+   Theme tokens only, so dark mode follows body[data-theme="dark"] with no rules of its own. */
+.search-mode-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.search-follow-back,
+.result-group-see-all {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.search-follow-back:hover,
+.search-follow-back:focus-visible,
+.result-group-see-all:hover,
+.result-group-see-all:focus-visible {
+  text-decoration-color: var(--accent);
+  outline: none;
+}
+
+.search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.search-input-row .search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.search-view-switch {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+
+.search-view-switch[hidden] {
+  display: none;
+}
+
+.search-view-switch button {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 5px 11px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.search-view-switch button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.search-view-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Timeline: dots at their dates; closer than 14 px stack upwards (9 px a level). */
+.search-timeline {
+  position: relative;
+  padding: 10px 0 2px;
+  margin: 0 8px 4px;
+}
+
+.search-timeline[data-mode="months"] {
+  padding-top: 22px;
+}
+
+.tl-track {
+  position: relative;
+  min-height: 16px;
+}
+
+.tl-axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.tl-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+}
+
+.tl-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tl-dot::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tl-dot:hover::after {
+  inset: 0;
+}
+
+.tl-dot:focus-visible,
+.tl-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tl-more {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  line-height: 11px;
+}
+
+.tl-labels {
+  position: relative;
+  height: 16px;
+}
+
+.tl-label {
+  position: absolute;
+  top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tl-corner {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.tl-undated {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+/* Groups: a heading, then the notes joined by a thin line with a dot per note. */
+.result-group {
+  --rail-indent: 16px;
+  margin: 10px 0 4px;
+}
+
+.result-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 8px 2px;
+}
+
+.result-group-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.result-group-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 999px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.result-group-name {
+  overflow-wrap: anywhere;
+}
+
+.result-group-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.result-group-items {
+  padding-left: var(--rail-indent);
+}
+
+.result-group-item {
+  position: relative;
+}
+
+.result-group-item::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--rail-indent) * -1 + 7px);
+  top: 22px;
+  height: 100%;
+  width: 1px;
+  background: var(--line);
+}
+
+.result-group-item:last-child::before {
+  display: none;
+}
+
+.result-group-item::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--rail-indent) * -1 + 4px);
+  top: 19px;
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.result-group-item .entry-card:first-child {
+  padding-top: 14px;
+}
+
+.entry-card.is-flash {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (max-width: 700px) {
+  .search-input-row {
+    flex-wrap: wrap;
+  }
+
+  .search-input-row .search-input {
+    flex-basis: 100%;
+  }
+
+  /* The switch sits on its own line above the box, so the box keeps the full width. */
+  .search-view-switch {
+    order: -1;
+    margin-left: auto;
+  }
+
+  .result-group {
+    --rail-indent: 11px;
+  }
+
+  .search-timeline {
+    margin: 0 4px 4px;
+  }
+}
+
+.search-show-all {
+  display: block;
+  margin: 14px auto 4px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.search-show-all:hover,
+.search-show-all:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
