@@ -3974,3 +3974,218 @@ body[data-theme="dark"] .ex {
   border-color: var(--accent);
   outline: none;
 }
+
+/* ---------- Page mode (2026-12-18) ----------
+   The same textarea, fixed over the whole visible viewport: a quiet desk with a 68ch sheet down the
+   middle. --page-top / --page-height follow the visual viewport (app.js), so a phone keyboard shrinks
+   the sheet instead of covering it. The padding lets the first and the last line both reach the
+   typing line at 36% of the height. The wrapper has no box until then. */
+.page-dialog {
+  display: contents;
+}
+
+.page-controls[hidden] {
+  display: none;
+}
+
+body.page-mode {
+  overflow: hidden;
+  --page-font-size: 18px;
+  --page-lh: calc(var(--page-font-size) * 1.7);
+  --page-measure: 68ch;
+}
+
+body.page-mode #entryInput {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--page-top, 0px);
+  height: var(--page-height, 100vh);
+  min-height: 0;
+  width: 100%;
+  z-index: 70;
+  margin: 0;
+  box-sizing: border-box;
+  font-size: var(--page-font-size);
+  line-height: var(--page-lh);
+  padding-top: calc(var(--page-height, 100vh) * 0.36 - var(--page-lh) / 2);
+  padding-bottom: calc(var(--page-height, 100vh) * 0.64 - var(--page-lh) / 2);
+  padding-left: max(20px, calc((100vw - var(--page-measure)) / 2));
+  padding-right: max(20px, calc((100vw - var(--page-measure)) / 2));
+  background:
+    linear-gradient(to right,
+      var(--bg) 0, var(--bg) calc(50% - var(--page-measure) / 2 - 2.5rem),
+      var(--paper) calc(50% - var(--page-measure) / 2 - 2.5rem), var(--paper) calc(50% + var(--page-measure) / 2 + 2.5rem),
+      var(--bg) calc(50% + var(--page-measure) / 2 + 2.5rem), var(--bg) 100%);
+  overscroll-behavior: contain;
+}
+
+body.page-mode[data-page-font="mono"] #entryInput {
+  font-family: var(--font-mono);
+  font-size: calc(var(--page-font-size) - 2px);
+}
+
+body.page-mode[data-page-font="serif"] #entryInput {
+  font-family: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, "Times New Roman", serif;
+}
+
+body.page-mode .save-dock,
+body.page-mode #quickStartHint {
+  display: none;
+}
+
+/* The editor's own popups stay usable, above the sheet. */
+body.page-mode .command-palette,
+body.page-mode .editor-suggestions,
+body.page-mode .sym-palette {
+  position: fixed;
+  left: 50%;
+  bottom: calc(100vh - var(--page-top, 0px) - var(--page-height, 100vh) + 16px);
+  transform: translateX(-50%);
+  width: min(var(--page-measure), calc(100vw - 32px));
+  margin: 0;
+  z-index: 76;
+  background: var(--paper);
+  box-shadow: 0 4px 24px rgba(23, 23, 23, 0.12);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+body.page-mode .status-toast {
+  z-index: 80;
+}
+
+.page-controls {
+  position: fixed;
+  top: var(--page-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.page-controls > * {
+  pointer-events: auto;
+  transition: opacity 0.6s ease;
+}
+
+/* Each control fades on its own, so a hovered or focused one can come back to full strength. */
+.page-controls.is-faded > * {
+  opacity: 0.15;
+}
+
+.page-controls.is-faded > *:hover,
+.page-controls.is-faded > *:focus-within {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-controls > * {
+    transition: none;
+  }
+}
+
+.page-control {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.page-control:hover,
+.page-control:focus-visible {
+  color: var(--ink);
+  border-color: var(--line);
+  outline: none;
+}
+
+.page-fonts {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.page-control[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+/* Desktop: the status and the count sit bottom-right; Save is ⌘⏎. */
+.page-meta {
+  position: fixed;
+  right: 20px;
+  bottom: calc(100vh - var(--page-top, 0px) - var(--page-height, 100vh) + 14px);
+  display: flex;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.page-save-state:empty {
+  display: none;
+}
+
+.page-save {
+  display: none;
+}
+
+/* Phones: one top row with the count and a Save button (the keyboard covers the bottom). */
+@media (pointer: coarse), (max-width: 700px) {
+  .page-controls {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding: 8px 12px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* Two rows: ←, Mono/Serif and Save; then the status and the count. */
+  .page-back { order: 1; }
+  .page-fonts { order: 2; }
+  .page-save { order: 3; margin-left: auto; }
+
+  .page-back-text {
+    display: none;
+  }
+
+  .page-fonts {
+    margin-left: 0;
+  }
+
+  .page-meta {
+    position: static;
+    order: 4;
+    flex-basis: 100%;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 8px;
+  }
+
+  .page-save {
+    display: inline-block;
+    color: var(--paper);
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  .page-save:hover,
+  .page-save:focus-visible {
+    color: var(--paper);
+  }
+
+  body.page-mode #entryInput {
+    padding-left: 20px;
+    padding-right: 20px;
+    background: var(--paper);
+  }
+}

@@ -180,6 +180,7 @@ const SLASH_COMMANDS = [
   { name: "/inbox", description: "Triage captures synced from your phone" },
   { name: "/font", description: "Set note font size in px (11–24, default 14); /font reset restores default" },
   { name: "/sym", description: "Chemistry & math symbol palette (₂ → Δ ²⁺); ;; toggles it anywhere" },
+  { name: "/page", description: "Open page mode (a full-screen sheet for long writing)" },
 ];
 const SLASH_COMMAND_NAMES = new Set(SLASH_COMMANDS.map((cmd) => cmd.name));
 // Commands that accept an argument after a space ("/font 12"). Their Enter
@@ -350,6 +351,28 @@ let saveStateFlashUntil = 0;
 let saveStateFlashTimer = null;
 const ESC_DISCARD_WINDOW_MS = 3000;
 let escDiscardArmedAt = 0;
+let openOtherArmed = null; // { id, at }: the block whose second open within 3 s discards the edit
+// Page mode (see "Page mode" below).
+const PAGE_FONT_KEY = "txtshell-page-font-v1";
+const PAGE_TYPING_LINE = 0.36;
+const PAGE_FADE_MS = 1500;
+const PAGE_SHORTCUT_LABEL = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘⇧L" : "Ctrl+Shift+L";
+const pageDialog = document.querySelector("#pageDialog");
+const pageControls = document.querySelector("#pageControls");
+const pageBackButton = document.querySelector("#pageBackButton");
+const pageFontMonoButton = document.querySelector("#pageFontMono");
+const pageFontSerifButton = document.querySelector("#pageFontSerif");
+const pageSaveState = document.querySelector("#pageSaveState");
+const pageWordCount = document.querySelector("#pageWordCount");
+const pageSaveButton = document.querySelector("#pageSaveButton");
+const pageModeButton = document.querySelector("#pageModeButton");
+let pageModeOpen = false;
+let pageInerted = [];
+let pageSittingStart = 0;
+let pageFadeTimer = null;
+let pageTypingSince = 0;
+let pageScrollSmooth = false;
+let pageCountRaf = false;
 let longSaveArmedAt = 0; // a note over MAX_IMPORT_FILE_TEXT: the first save warns
 let syncSizeWarned = false; // the near-5 MiB warning, once per page
 let deleteUndoTimer = null;
@@ -772,7 +795,7 @@ function visibleEditorBox() {
 // block opens at its end). Otherwise only scroll down, and only if the caret
 // line is inside the bottom third.
 function keepCaretClear({ opening = false } = {}) {
-  if (entryInput.disabled || isComposerCompact() || entryInput.clientHeight === 0) {
+  if (entryInput.disabled || isComposerCompact() || entryInput.clientHeight === 0 || pageModeOpen) {
     return;
   }
   const box = visibleEditorBox();
@@ -985,6 +1008,21 @@ function focusComposer() {
 // time; otherwise sweep the composer's transient UI in one pass. No lingering
 // pickers, suggestions, overlays, or stale view states after one press.
 function escapeToComposer() {
+  // Page mode: Esc closes the editor's own popups first, then page mode. It never discards.
+  if (pageModeOpen) {
+    if (!commandPalette.hidden || !editorSuggestions.hidden || !symPalette.hidden) {
+      commandPalette.hidden = true;
+      editorSuggestions.hidden = true;
+      state.commandPaletteDismissed = true;
+      if (!symPalette.hidden) {
+        closeSymPalette();
+      }
+      focusEditorKeepingCaret();
+      return;
+    }
+    closePageMode();
+    return;
+  }
   // The intro overlay sits above every other surface, so Esc dismisses it first.
   if (isIntroOpen()) {
     dismissIntroOverlay();
@@ -1211,6 +1249,7 @@ entryInput.addEventListener("input", (event) => {
   queueDraftSave();
   queueSealedDraft();
   escDiscardArmedAt = 0; // typing after the warning: the next Esc warns again
+  openOtherArmed = null; // …and opening another block asks again
   updateWordCount();
   state.editorSelectedSuggestionIndex = 0;
   state.commandPaletteIndex = 0;
@@ -1241,6 +1280,7 @@ function showIntroOverlay() {
 }
 
 function dismissIntroOverlay() {
+  queueMicrotask(syncPageModeAvailability); // the page icon follows what covers the editor
   window.localStorage.setItem(INTRO_KEY, "1");
   introOverlay.classList.add("is-closing");
   window.setTimeout(() => {
@@ -1311,6 +1351,7 @@ function openQuickStart() {
 }
 
 function closeQuickStart() {
+  queueMicrotask(syncPageModeAvailability); // the page icon follows what covers the editor
   if (quickStartOverlay.hidden) {
     return;
   }
@@ -1423,6 +1464,18 @@ function submitComposer() {
   }
 
   if (openSearchFromQueryMarker()) {
+    return;
+  }
+
+  if (text === "/page") {
+    setEditorValue("");
+    clearDraft();
+    if (state.editingEntryId) {
+      state.editingEntryId = null;
+      restoreStashedDraft();
+    }
+    composerHint.textContent = openPageMode() ? "Page mode" : "Page mode isn't available here";
+    render();
     return;
   }
 
@@ -1773,6 +1826,11 @@ function submitComposer() {
   }
   longSaveArmedAt = 0;
 
+  if (pageModeOpen) {
+    savePageNote(text);
+    return;
+  }
+
   if (state.editingEntryId) {
     const existingEntry = state.entries.find((entry) => entry.id === state.editingEntryId);
     if (!existingEntry) {
@@ -1819,6 +1877,15 @@ function handleGlobalShortcut(event) {
 
   const key = event.key.toLowerCase();
 
+  if (event.shiftKey && !event.altKey && key === "l") {
+    event.preventDefault();
+    togglePageMode();
+    return;
+  }
+  if (pageModeOpen && ((event.shiftKey && (key === "h" || key === "f")) || key === "k")) {
+    closePageMode({ focus: false }); // search, the reference and find & replace live outside the page
+  }
+
   if (event.shiftKey && key === "h") {
     event.preventDefault();
     state.search = "";
@@ -1852,6 +1919,7 @@ function handleGlobalShortcut(event) {
 
 function render() {
   refreshSaveState();
+  syncPageModeAvailability();
   // A locked vault has no readable blocks to count — the footer says so, rather than "Saved (0)",
   // which read as data loss on the manual run (plan §3). Covers both modes.
   savedCount.textContent = isVaultLocked()
@@ -1963,6 +2031,7 @@ function closeSearchMode() {
   composerHint.textContent = state.editingEntryId ? "Editing block -> save updates" : "Ready";
   entryInput.focus();
   entryInput.setSelectionRange(entryInput.value.length, entryInput.value.length);
+  syncPageModeAvailability();
 }
 
 function getMostRecentlyEditedEntryId() {
@@ -1978,10 +2047,40 @@ function getMostRecentlyEditedEntryId() {
   return bestId;
 }
 
+// Opening another block over an edit with unsaved changes (2026-12-18, the same rule as Esc): the
+// first attempt only warns; opening that same block again within 3 s discards the changes. A new
+// block's text isn't at risk (it's stashed), and a /command or a "term//" search typed over the edit
+// has replaced it already.
+function confirmOpenOther(entryId) {
+  if (!state.editingEntryId || editorSaveStatus() !== "unsaved" || entryInput.value.trim().startsWith("/") || getInlineQuery()) {
+    openOtherArmed = null;
+    return true;
+  }
+  if (openOtherArmed && openOtherArmed.id === entryId && Date.now() - openOtherArmed.at <= ESC_DISCARD_WINDOW_MS) {
+    openOtherArmed = null;
+    return true;
+  }
+  openOtherArmed = { id: entryId, at: Date.now() };
+  showStatusToast(hasCoarsePointer()
+    ? "Unsaved changes. Tap again to discard them, or Save block first"
+    : `Unsaved changes. Open it again to discard them, or ${SAVE_KEY_LABEL} to save`, { duration: ESC_DISCARD_WINDOW_MS });
+  if (!state.searchMode) {
+    focusEditorKeepingCaret();
+  }
+  return false;
+}
+
 function reopenEntryInEditor(entryId) {
   const entry = state.entries.find((item) => item.id === entryId);
   if (!entry) {
     composerHint.textContent = "No saved block yet";
+    return;
+  }
+  if (entry.id === state.editingEntryId && editorSaveStatus() === "unsaved") {
+    focusEditorKeepingCaret(); // it's open already: keep the changes, don't reload the saved text
+    return;
+  }
+  if (!confirmOpenOther(entry.id)) {
     return;
   }
 
@@ -2308,10 +2407,376 @@ function refreshSaveState() {
   if (saveStateLabel.textContent !== text) {
     saveStateLabel.textContent = text;
   }
+  if (pageSaveState && pageSaveState.textContent !== text) {
+    pageSaveState.textContent = text; // page mode's own, beside its word count
+  }
   if (saveStateLabel.dataset.state !== status) {
     saveStateLabel.dataset.state = status;
   }
 }
+
+// ---------- Page mode (2026-12-18) ----------
+// A full-screen sheet for long writing. It's the same <textarea> in another CSS state
+// (body.page-mode), never moved or copied, so undo, IME, the selection, the sealed draft and saving
+// are exactly the editor's. Ways in: the page icon in the top bar, ⌘⇧L (Ctrl+Shift+L), /page. Esc,
+// "Back to notes" or ⌘⇧L again close it, and closing never discards anything. Saving keeps the page
+// open, with the note still being edited. The typing line stays at 36% of the visible height. The
+// Mono/Serif choice is kept in localStorage only (the word, nothing else).
+// (Its state is declared with the editor's, near the top, because render() reads it.)
+
+function isPageModeOpen() {
+  return pageModeOpen;
+}
+
+// The icon only where page mode can open; an open page closes if the notes lock or a card, search
+// or the inbox takes over.
+function syncPageModeAvailability() {
+  const available = pageModeAvailable();
+  // The intro and the quick start cover the whole screen: they don't hide the icon.
+  const iconShown = !isVaultLocked() && !state.vaultView && !state.searchMode && !isInboxOpen() && !entryInput.disabled;
+  if (pageModeButton && pageModeButton.hidden === iconShown) {
+    pageModeButton.hidden = !iconShown;
+  }
+  if (pageModeOpen && !available) {
+    closePageMode({ focus: false });
+  }
+}
+
+// Not while the notes are locked, or while search, the inbox, a card or the intro covers the editor.
+function pageModeAvailable() {
+  return !isVaultLocked() && !state.vaultView && !state.searchMode && !isInboxOpen()
+    && !isIntroOpen() && !isQuickStartOpen() && !entryInput.disabled;
+}
+
+function pageFont() {
+  try {
+    return window.localStorage.getItem(PAGE_FONT_KEY) === "serif" ? "serif" : "mono";
+  } catch {
+    return "mono";
+  }
+}
+
+function applyPageFont(font, { persist = false } = {}) {
+  document.body.dataset.pageFont = font;
+  pageFontMonoButton.setAttribute("aria-pressed", String(font === "mono"));
+  pageFontSerifButton.setAttribute("aria-pressed", String(font === "serif"));
+  if (persist) {
+    try {
+      window.localStorage.setItem(PAGE_FONT_KEY, font);
+    } catch { /* private mode: the choice lasts this visit */ }
+  }
+  if (pageModeOpen) {
+    schedulePageTypewriter();
+  }
+}
+
+function countWords(text) {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(RE_WHITESPACE).length : 0;
+}
+
+function updatePageCount() {
+  if (!pageModeOpen) {
+    return;
+  }
+  const words = countWords(entryInput.value);
+  const delta = words - pageSittingStart;
+  const sitting = `${delta < 0 ? "\u2212" : "+"}${Math.abs(delta).toLocaleString()} this sitting`;
+  const text = `${words.toLocaleString()} ${words === 1 ? "word" : "words"} · ${sitting}`;
+  if (pageWordCount.textContent !== text) {
+    pageWordCount.textContent = text;
+  }
+}
+
+function schedulePageCount() {
+  if (pageCountRaf) {
+    return;
+  }
+  pageCountRaf = true;
+  window.requestAnimationFrame(() => {
+    pageCountRaf = false;
+    updatePageCount();
+  });
+}
+
+// The sheet follows the visible viewport, so with a phone keyboard up the typing line is 36% of
+// the part above it.
+function applyPageViewport() {
+  if (!pageModeOpen) {
+    return;
+  }
+  const top = visualViewportApi ? visualViewportApi.offsetTop : 0;
+  const height = visualViewportApi ? visualViewportApi.height : window.innerHeight;
+  document.body.style.setProperty("--page-top", `${Math.round(top)}px`);
+  document.body.style.setProperty("--page-height", `${Math.round(height)}px`);
+}
+
+// The caret line's centre at 36% of the sheet's height. Typing sets scrollTop directly; caret moves
+// (click, arrows, Page Up/Down, Home/End) scroll smoothly unless reduced motion is asked for.
+function pageTypewriter(smooth) {
+  if (!pageModeOpen || entryInput.clientHeight === 0) {
+    return;
+  }
+  const lineHeight = parseFloat(getComputedStyle(entryInput).lineHeight) || 24;
+  const caretCentre = caretLineBottom() - lineHeight / 2;
+  const target = Math.max(0, Math.round(caretCentre - entryInput.clientHeight * PAGE_TYPING_LINE));
+  if (Math.abs(target - entryInput.scrollTop) < 1) {
+    return;
+  }
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // A jump of more than a screen (⌘↑, ⌘↓, a long way by keyboard) goes straight there.
+  const far = Math.abs(target - entryInput.scrollTop) > entryInput.clientHeight;
+  if (smooth && !reduced && !far) {
+    entryInput.scrollTo({ top: target, behavior: "smooth" });
+  } else {
+    entryInput.scrollTop = target;
+  }
+}
+
+let pageTypewriterRaf = false;
+function schedulePageTypewriter({ smooth = false } = {}) {
+  pageScrollSmooth = pageTypewriterRaf ? pageScrollSmooth && smooth : smooth;
+  if (pageTypewriterRaf) {
+    return;
+  }
+  pageTypewriterRaf = true;
+  window.requestAnimationFrame(() => {
+    pageTypewriterRaf = false;
+    pageTypewriter(pageScrollSmooth);
+  });
+}
+
+// The controls fade to 15% once typing has gone on for 1.5 s, and stay faded while the writing goes on;
+// a mouse move brings them back, and a hovered or focused control is at full strength (CSS).
+function pageTyped() {
+  const now = Date.now();
+  if (!pageTypingSince) {
+    pageTypingSince = now;
+  }
+  if (now - pageTypingSince >= PAGE_FADE_MS) {
+    pageControls.classList.add("is-faded");
+  }
+  window.clearTimeout(pageFadeTimer);
+  pageFadeTimer = window.setTimeout(() => {
+    if (pageTypingSince && Date.now() - pageTypingSince >= PAGE_FADE_MS) {
+      pageControls.classList.add("is-faded");
+    }
+  }, PAGE_FADE_MS);
+}
+
+function pageUnfade() {
+  pageTypingSince = 0;
+  window.clearTimeout(pageFadeTimer);
+  pageControls.classList.remove("is-faded");
+}
+
+// Everything outside the sheet, its controls and the editor's own popups is inert while it's open.
+const PAGE_KEEP_LIVE = new Set(["commandPalette", "symPalette", "editorSuggestions", "statusToast"]);
+function setPageInert(on) {
+  if (!on) {
+    for (const element of pageInerted) {
+      element.inert = false;
+    }
+    pageInerted = [];
+    return;
+  }
+  for (let node = pageDialog; node && node !== document.body; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling !== node && !sibling.inert && !PAGE_KEEP_LIVE.has(sibling.id) && sibling.tagName !== "SCRIPT") {
+        sibling.inert = true;
+        pageInerted.push(sibling);
+      }
+    }
+  }
+}
+
+function openPageMode() {
+  if (pageModeOpen) {
+    return true;
+  }
+  if (!pageModeAvailable()) {
+    return false;
+  }
+  if (!findReplaceBar.hidden) {
+    closeFindReplace();
+  }
+  if (!pinnedPanel.hidden) {
+    closePinnedPanel();
+  }
+  const start = entryInput.selectionStart;
+  const end = entryInput.selectionEnd;
+  const direction = entryInput.selectionDirection;
+  pageModeOpen = true;
+  pageSittingStart = countWords(entryInput.value);
+  pageUnfade();
+  applyPageFont(pageFont());
+  applyPageViewport();
+  document.body.classList.add("page-mode");
+  pageControls.hidden = false;
+  pageDialog.setAttribute("role", "dialog");
+  pageDialog.setAttribute("aria-modal", "true");
+  pageDialog.setAttribute("aria-label", "Page mode");
+  setPageInert(true);
+  statusToast.classList.remove("is-visible", "is-hint");
+  entryInput.focus({ preventScroll: true });
+  entryInput.setSelectionRange(start, end, direction);
+  updatePageCount();
+  refreshSaveState();
+  pageTypewriter(false);
+  return true;
+}
+
+function closePageMode({ focus = true } = {}) {
+  if (!pageModeOpen) {
+    return;
+  }
+  const start = entryInput.selectionStart;
+  const end = entryInput.selectionEnd;
+  const direction = entryInput.selectionDirection;
+  pageModeOpen = false;
+  pageUnfade();
+  setPageInert(false);
+  document.body.classList.remove("page-mode");
+  pageControls.hidden = true;
+  pageDialog.removeAttribute("role");
+  pageDialog.removeAttribute("aria-modal");
+  pageDialog.removeAttribute("aria-label");
+  if (focus && !entryInput.disabled) {
+    entryInput.focus({ preventScroll: true });
+    entryInput.setSelectionRange(start, end, direction);
+  }
+  updateEditorOverscroll();
+  keepCaretClear({ opening: true });
+}
+
+function togglePageMode() {
+  if (pageModeOpen) {
+    closePageMode();
+    return;
+  }
+  if (!openPageMode()) {
+    composerHint.textContent = "Page mode isn't available here";
+  }
+}
+
+// ⌘⏎ / Save in page mode: saved through the normal path, and the page stays open with the note
+// still being edited (a new note becomes an edit of itself).
+function savePageNote(text) {
+  if (state.editingEntryId) {
+    const existingEntry = state.entries.find((entry) => entry.id === state.editingEntryId);
+    if (existingEntry) {
+      existingEntry.text = text;
+      existingEntry.tags = extractTags(text);
+      existingEntry.mentions = extractMentions(text);
+      existingEntry.editedAt = new Date().toISOString();
+      afterComposerSave(saveEntry(existingEntry));
+      clearPlainDraft();
+      composerHint.textContent = "Updated";
+      render();
+      return;
+    }
+    state.editingEntryId = null;
+  }
+  const entry = createEntryFromText(text);
+  state.editingEntryId = entry.id;
+  afterComposerSave(entry.saving);
+  clearPlainDraft();
+  composerHint.textContent = "Saved";
+  render();
+}
+
+pageModeButton.title = `Page mode (${PAGE_SHORTCUT_LABEL})`;
+pageModeButton.addEventListener("click", () => togglePageMode());
+pageBackButton.addEventListener("click", () => closePageMode());
+pageFontMonoButton.addEventListener("click", () => applyPageFont("mono", { persist: true }));
+pageFontSerifButton.addEventListener("click", () => applyPageFont("serif", { persist: true }));
+pageSaveButton.addEventListener("click", () => {
+  submitComposer();
+  if (pageModeOpen) {
+    entryInput.focus({ preventScroll: true });
+  }
+});
+pageControls.addEventListener("pointermove", pageUnfade);
+document.addEventListener("mousemove", () => {
+  if (pageModeOpen && pageTypingSince) {
+    pageUnfade();
+  }
+});
+
+const PAGE_CARET_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
+let pagePointerDown = false;
+entryInput.addEventListener("keydown", (event) => {
+  if (!pageModeOpen || isImeEvent(event)) {
+    return;
+  }
+  if (PAGE_CARET_KEYS.has(event.key)) {
+    schedulePageTypewriter({ smooth: true });
+    if (event.key === "PageUp" || event.key === "PageDown") {
+      // The browser scrolls a page itself, smoothly; the line is put back once that's done.
+      window.setTimeout(() => schedulePageTypewriter({ smooth: true }), 320);
+    }
+  }
+});
+entryInput.addEventListener("keyup", (event) => {
+  if (pageModeOpen && PAGE_CARET_KEYS.has(event.key)) {
+    schedulePageTypewriter({ smooth: true });
+  }
+});
+entryInput.addEventListener("input", () => {
+  if (!pageModeOpen) {
+    return;
+  }
+  schedulePageCount();
+  pageTyped();
+  if (!entryInput.matches(":focus") || pagePointerDown) {
+    return;
+  }
+  schedulePageTypewriter();
+});
+entryInput.addEventListener("compositionend", () => {
+  if (pageModeOpen) {
+    schedulePageTypewriter();
+  }
+});
+entryInput.addEventListener("pointerdown", () => {
+  pagePointerDown = true;
+});
+document.addEventListener("pointerup", () => {
+  if (!pagePointerDown) {
+    return;
+  }
+  pagePointerDown = false;
+  // A plain click moves the page; a drag-selection (a range) is left where it is.
+  if (pageModeOpen && entryInput.selectionStart === entryInput.selectionEnd) {
+    schedulePageTypewriter({ smooth: true });
+  }
+});
+
+// F6 / Shift+F6: between the text and the controls (Tab indents inside the text).
+document.addEventListener("keydown", (event) => {
+  if (!pageModeOpen || event.key !== "F6") {
+    return;
+  }
+  event.preventDefault();
+  pageUnfade();
+  if (pageControls.contains(document.activeElement)) {
+    entryInput.focus({ preventScroll: true });
+  } else {
+    pageBackButton.focus();
+  }
+});
+
+if (visualViewportApi) {
+  visualViewportApi.addEventListener("resize", () => {
+    applyPageViewport();
+    schedulePageTypewriter();
+  });
+  visualViewportApi.addEventListener("scroll", applyPageViewport);
+}
+window.addEventListener("resize", () => {
+  applyPageViewport();
+  schedulePageTypewriter();
+});
 
 // Reopen paths (/re, Edit, the pinned panel, /-tag, Shift+Enter) replace the
 // composer with a saved block. Unsaved new-block text that was there is kept
@@ -5499,6 +5964,7 @@ function updateLockButton() {
 // keepDraft: the editor's unsaved text is sealed first (the key is still here), and comes back
 // after the next unlock. Sign out passes false: nothing of the editor stays behind.
 function lockVault({ keepDraft = true } = {}) {
+  closePageMode({ focus: false }); // the page is the editor: it closes with it (the text is sealed below)
   if (keepDraft && canSealDraft()) {
     const payload = sealedDraftPayload();
     if (payload) {
@@ -5546,6 +6012,7 @@ function lockVault({ keepDraft = true } = {}) {
 
 let lastRenderedVaultView = null;
 function renderVault() {
+  queueMicrotask(syncPageModeAvailability); // the page icon follows what covers the editor
   clearUnlockCountdown();
   clearMirrorDismiss();
   const view = state.vaultView;
@@ -12547,6 +13014,7 @@ function inboxDelete(id) {
 }
 
 function endInbox() {
+  queueMicrotask(syncPageModeAvailability); // the page icon follows what covers the editor
   if (inboxState) {
     for (const id of inboxState.processed) {
       inboxPendingDeleteIds.add(id);

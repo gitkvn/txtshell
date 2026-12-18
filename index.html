@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="./logo-shell.svg" />
     <!-- Bump ?v= on every deploy that changes the file — index.html is no-cache,
          so a new URL forces browsers past any stale cached copy. -->
-    <link rel="stylesheet" href="./styles.css?v=20261218-5" />
+    <link rel="stylesheet" href="./styles.css?v=20261218-6" />
     <!-- Decides before first paint whether the first-visit intro overlay shows,
          so neither first-timers nor returning users see a flash. -->
     <script src="./intro-boot.js?v=20260822-1"></script>
@@ -20,6 +20,7 @@
           <button id="pinnedButton" class="theme-toggle" type="button" aria-label="Pinned blocks" title="Pinned blocks" aria-expanded="false" aria-controls="pinnedPanel"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.4l2 4.2 4.6.6-3.4 3.2.9 4.6L9 12.8 4.9 15l.9-4.6L2.4 7.2 7 6.6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
           <span id="wordCountDisplay" class="word-count-badge" hidden>0 words</span>
           <button id="wordCountToggleButton" class="theme-toggle" type="button" aria-label="Show word count"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 4.5h12M3 9h12M3 13.5h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <button id="pageModeButton" class="theme-toggle" type="button" aria-label="Page mode" title="Page mode"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4.5 2.5h6.2l2.8 2.8v10.2h-9z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.8 8h4.4M6.8 10.5h4.4M6.8 13h2.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
           <button id="themeToggleButton" class="theme-toggle" type="button" aria-label="Toggle dark mode"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="3.25" stroke="currentColor" stroke-width="1.5"/><path d="M9 1.5v2M9 14.5v2M16.5 9h-2M3.5 9h-2M14.3 3.7l-1.4 1.4M5.1 12.9l-1.4 1.4M14.3 14.3l-1.4-1.4M5.1 5.1L3.7 3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
           <button id="syncButton" class="theme-toggle sync-toggle" type="button" aria-label="Sync your notes across devices" title="Sync your notes across devices" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"></svg></button>
           <button id="lockButton" class="theme-toggle lock-toggle" type="button" aria-label="Lock your notes" title="Lock your notes" hidden>
@@ -45,6 +46,9 @@
 
       <form id="composerForm" class="editor-wrap">
         <section id="pinnedPanel" class="pinned-panel" hidden aria-label="Pinned blocks"></section>
+        <!-- Page mode: this wrapper is display: contents (no box) until body.page-mode, when it's the
+             dialog. The textarea is never moved, so its undo history survives opening and closing. -->
+        <div id="pageDialog" class="page-dialog">
         <label class="sr-only" for="entryInput">Type or paste</label>
         <textarea
           id="entryInput"
@@ -53,6 +57,19 @@
           autofocus
           placeholder="Type /about and press enter to get started. Cmd/Ctrl+Enter saves a block. Use the Esc key anytime to come back here."
         ></textarea>
+        <div id="pageControls" class="page-controls" hidden>
+          <button id="pageBackButton" class="page-control page-back" type="button" aria-label="Back to notes"><span aria-hidden="true">←</span><span class="page-back-text"> Back to notes</span></button>
+          <div class="page-fonts" role="group" aria-label="Font">
+            <button id="pageFontMono" class="page-control" type="button" aria-pressed="true" aria-label="Monospace font">Mono</button>
+            <button id="pageFontSerif" class="page-control" type="button" aria-pressed="false" aria-label="Serif font">Serif</button>
+          </div>
+          <div class="page-meta">
+            <span id="pageSaveState" class="page-save-state"></span>
+            <span id="pageWordCount" class="page-word-count">0 words</span>
+          </div>
+          <button id="pageSaveButton" class="page-control page-save" type="button">Save</button>
+        </div>
+        </div>
         <section id="commandPalette" class="command-palette" hidden role="listbox" aria-label="Slash commands"></section>
         <section id="symPalette" class="sym-palette" hidden aria-label="Symbol palette"></section>
         <section id="editorSuggestions" class="editor-suggestions" hidden aria-label="Editor suggestions"></section>
@@ -199,6 +216,8 @@
               <span class="qr-key"><kbd>Esc</kbd></span><span class="qr-desc">cancel editing (twice if there are unsaved changes) — also closes whatever is open</span>
               <span class="qr-key"><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>⏎</kbd> <span class="qr-sep">·</span> <code>/re</code></span><span class="qr-desc">reopen your most recent block</span>
               <span class="qr-key"><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd></span><span class="qr-desc">find and replace inside the editor</span>
+              <span class="qr-key"><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd> <span class="qr-sep">·</span> <code>/page</code></span><span class="qr-desc">page mode: a full-screen sheet for long writing (also the page button in the top bar; <kbd>Esc</kbd> closes it)</span>
+              <span class="qr-key"><kbd>F6</kbd></span><span class="qr-desc">in page mode, move between the text and its controls</span>
               <span class="qr-key"><kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd></span><span class="qr-desc">indent / outdent</span>
               <span class="qr-key"><code>/500</code></span><span class="qr-desc">set a word/char/line target for the counter (<kbd>Esc</kbd> clears it)</span>
               <span class="qr-key"><code>/font 12</code></span><span class="qr-desc">note font size, 11–24px; <code>/font reset</code> restores 14px</span>
@@ -501,7 +520,7 @@
     <script src="./qrcode.js" integrity="sha384-74+AUd6tbAWrmm+GTFCXAWWFlqfuBEui1i9+CR7l70syLHvWFw8UwtK7zdW19BZI" crossorigin="anonymous"></script>
     <script src="./bip39-english.js?v=20261008-1"></script>
     <script src="./central.js?v=20261101-2"></script>
-    <script src="./app.js?v=20261218-5"></script>
+    <script src="./app.js?v=20261218-6"></script>
     <script src="./explainer.js?v=20261217-1" defer></script>
   </body>
 </html>
