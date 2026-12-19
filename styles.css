@@ -267,6 +267,9 @@ button {
 .editor-wrap {
   grid-row: 3;
   min-height: 0;
+  /* A grid item is otherwise at least as wide as its content: a long pinned line (nowrap) widened the
+     whole page to 670px at 390. With 0 the column keeps the viewport width and the line truncates. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   position: relative;
