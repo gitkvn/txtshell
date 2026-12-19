@@ -669,13 +669,13 @@ kbd {
   transform: translateX(-50%) translateY(100%);
   z-index: 30;
   max-width: min(320px, calc(100vw - 32px));
-  padding: 10px 12px;
-  border: 1px solid rgba(23, 23, 23, 0.08);
-  border-radius: 12px 12px 0 0;
+  padding: var(--space-3) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: color-mix(in srgb, var(--paper) 96%, transparent);
   color: var(--ink);
-  box-shadow: 0 -4px 16px rgba(23, 23, 23, 0.06);
-  font-size: 0.88rem;
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-md);
   font-family: var(--font-mono);
   text-align: center;
   opacity: 0;
@@ -1309,7 +1309,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--space-5);
   z-index: 5;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
 }
@@ -1320,34 +1320,34 @@ kbd {
 
 .vault-card {
   width: min(360px, 100%);
-  padding: 28px 24px;
+  padding: var(--space-7) var(--space-6);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 8px 32px rgba(23, 23, 23, 0.06);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   font-family: var(--font-sans);
 }
 
 .vault-icon {
   display: block;
-  margin: 0 auto 16px;
+  margin: 0 auto var(--space-4);
   color: var(--muted);
 }
 
 .vault-title {
-  font-size: 1rem;
-  font-weight: 500;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
   text-align: center;
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   color: var(--ink);
 }
 
 .vault-subtitle {
-  font-size: 0.85rem;
+  font-size: var(--text-md);
   color: var(--muted);
   text-align: center;
-  margin: 0 0 20px;
-  line-height: 1.45;
+  margin: 0 0 var(--space-5);
+  line-height: var(--leading-ui);
 }
 
 .vault-input {
@@ -1355,12 +1355,12 @@ kbd {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  border-radius: 10px;
-  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
   outline: none;
-  font-size: 0.95rem;
+  font-size: var(--text-lg);
   font-family: var(--font-mono);
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
   text-align: center;
   letter-spacing: 0.15em;
 }
@@ -1372,49 +1372,49 @@ kbd {
 .vault-input::placeholder {
   letter-spacing: normal;
   font-family: var(--font-sans);
-  color: #9a948a;
+  color: var(--faint);
 }
 
 .vault-textarea {
   text-align: left;
   letter-spacing: normal;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
   resize: vertical;
   word-break: break-all;
 }
 
 .vault-strength {
-  font-size: 0.85rem;
+  font-size: var(--text-md);
   text-align: center;
-  margin: 4px 0 10px;
+  margin: var(--space-1) 0 var(--space-3);
   font-family: var(--font-sans);
   color: var(--muted);
   min-height: 1.1em;
 }
 
 .vault-strength[data-state="weak"] {
-  color: #b8404a;
+  color: var(--danger);
 }
 
 .vault-strength[data-state="medium"] {
-  color: #b87830;
+  color: var(--warning);
 }
 
 .vault-strength[data-state="strong"] {
-  color: #4a8a4a;
+  color: var(--ok);
 }
 
 .vault-button {
   width: 100%;
-  padding: 11px;
+  padding: var(--space-3);
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--ink);
   color: var(--paper);
-  font-size: 0.9rem;
+  font-size: var(--text-md);
   font-family: var(--font-sans);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   cursor: pointer;
 }
 
@@ -1435,37 +1435,37 @@ kbd {
 }
 
 .vault-button.danger {
-  background: #d1242f;
-  color: #fff;
+  background: var(--danger-fill);
+  color: var(--on-danger);
 }
 
 .wipe-warning {
-  font-size: 0.85rem;
-  color: #d1242f;
+  font-size: var(--text-md);
+  color: var(--danger);
   text-align: center;
-  margin: 0 0 20px;
-  line-height: 1.45;
+  margin: 0 0 var(--space-5);
+  line-height: var(--leading-ui);
 }
 
 .vault-button.secondary {
   background: transparent;
   color: var(--accent);
   border: 1px solid var(--line);
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .vault-link {
   display: block;
   text-align: center;
-  margin-top: 14px;
-  font-size: 0.82rem;
+  margin-top: var(--space-4);
+  font-size: var(--text-sm);
   color: var(--muted);
   cursor: pointer;
   background: none;
   border: 0;
   width: 100%;
   font-family: var(--font-sans);
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .vault-link:hover,
@@ -1476,15 +1476,15 @@ kbd {
 
 /* The last resort on a lock card (Wipe): present, never prominent. */
 .vault-link.quiet {
-  margin-top: 22px;
-  font-size: 0.75rem;
-  opacity: 0.7;
+  margin-top: var(--space-6);
+  color: var(--faint);
+  font-size: var(--text-xs);
 }
 
 /* The way on from an error line ("No account uses that email." → Get cloud sync): the accent, so it
    reads as something to tap rather than a label. */
 .vault-link.lead {
-  margin: -4px 0 12px;
+  margin: calc(var(--space-1) * -1) 0 var(--space-3);
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1494,17 +1494,17 @@ kbd {
 .phrase-cells {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 0 6px;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
 }
 
 .phrase-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-2);
   background: var(--bg);
   min-width: 0;
 }
@@ -1514,11 +1514,11 @@ kbd {
 }
 
 .phrase-cell.is-invalid {
-  border-color: #d1242f;
+  border-color: var(--danger);
 }
 
 .phrase-cell span {
-  font-size: 0.72rem;
+  font-size: var(--text-2xs);
   color: var(--muted);
   min-width: 1.4em;
   text-align: right;
@@ -1532,16 +1532,16 @@ kbd {
   width: 100%;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 0.85rem;
-  padding: 2px 0;
+  font-size: var(--text-md);
+  padding: var(--space-half) 0;
 }
 
 .phrase-hint {
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--muted);
   text-align: center;
   min-height: 1.1em;
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-3);
 }
 
 /* The signed-out card: a rule between its two paths (Sign in / Get cloud sync), and the small
@@ -1549,63 +1549,63 @@ kbd {
 .vault-divider {
   border: 0;
   border-top: 1px solid var(--line);
-  margin: 18px 0 14px;
+  margin: var(--space-5) 0 var(--space-4);
 }
 
 .vault-fine {
-  font-size: 0.72rem;
+  font-size: var(--text-2xs);
   color: var(--muted);
   text-align: center;
-  margin: 12px 0 0;
-  line-height: 1.4;
+  margin: var(--space-3) 0 0;
+  line-height: var(--leading-ui);
 }
 
 /* A soft, non-alarming note under the unlock button when the browser is offline. */
 .vault-advisory {
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   color: var(--muted);
   text-align: center;
-  margin: 10px 0 0;
-  line-height: 1.4;
+  margin: var(--space-3) 0 0;
+  line-height: var(--leading-ui);
 }
 
 .recovery-key {
   background: var(--bg);
   border: 1px dashed var(--line);
-  border-radius: 10px;
-  padding: 14px;
-  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
   text-align: center;
 }
 
 .recovery-key code {
   font-family: var(--font-mono);
-  font-size: 0.88rem;
+  font-size: var(--text-md);
   word-break: break-all;
-  line-height: 1.6;
+  line-height: var(--leading-prose);
   color: var(--ink);
 }
 
 .recovery-warning {
-  font-size: 0.8rem;
-  color: #d1242f;
+  font-size: var(--text-sm);
+  color: var(--danger);
   text-align: center;
-  margin: 0 0 16px;
-  line-height: 1.45;
+  margin: 0 0 var(--space-4);
+  line-height: var(--leading-ui);
 }
 
 .vault-error {
-  font-size: 0.82rem;
-  color: #d1242f;
+  font-size: var(--text-sm);
+  color: var(--danger);
   text-align: center;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
 }
 
 .encrypting-status {
   text-align: center;
   color: var(--muted);
-  font-size: 0.88rem;
-  padding: 12px 0;
+  font-size: var(--text-md);
+  padding: var(--space-3) 0;
 }
 
 .encrypting-status .dot {
@@ -1646,7 +1646,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--space-5);
 }
 
 .modal-overlay[hidden] {
@@ -1662,26 +1662,26 @@ kbd {
 .modal-card {
   position: relative;
   width: min(380px, 100%);
-  padding: 26px 26px 22px;
+  padding: var(--space-7) var(--space-7) var(--space-6);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
   font-family: var(--font-sans);
 }
 
 .modal-title {
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0 0 10px;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+  margin: 0 0 var(--space-3);
   color: var(--ink);
 }
 
 .modal-warning {
-  font-size: 0.88rem;
+  font-size: var(--text-md);
   color: var(--muted);
-  line-height: 1.5;
-  margin: 0 0 18px;
+  line-height: var(--leading-ui);
+  margin: 0 0 var(--space-5);
 }
 
 .modal-input {
@@ -1689,12 +1689,12 @@ kbd {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  border-radius: 10px;
-  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
   outline: none;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   font-family: var(--font-sans);
-  margin-bottom: 6px;
+  margin-bottom: var(--space-2);
 }
 
 .modal-input:focus {
@@ -1706,24 +1706,24 @@ kbd {
 }
 
 .modal-input-label {
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   color: var(--muted);
-  margin: 0 0 16px 2px;
+  margin: 0 0 var(--space-4) var(--space-half);
 }
 
 .modal-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .modal-button {
-  padding: 9px 16px;
-  border-radius: 10px;
-  font-size: 0.88rem;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
   font-family: var(--font-sans);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   cursor: pointer;
   border: 1px solid transparent;
 }
@@ -1859,11 +1859,11 @@ kbd {
 }
 
 .vault-warning {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--accent);
   text-align: center;
-  margin: 0 0 16px;
-  line-height: 1.45;
+  margin: 0 0 var(--space-4);
+  line-height: var(--leading-ui);
 }
 
 .mirror-qr {
@@ -1871,27 +1871,27 @@ kbd {
   width: 260px;
   height: 260px;
   max-width: 100%;
-  margin: 0 auto 16px;
+  margin: 0 auto var(--space-4);
   image-rendering: pixelated;
-  background: #ffffff;
+  background: var(--qr-bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .mirror-fields {
-  margin: 0 0 20px;
+  margin: 0 0 var(--space-5);
   text-align: left;
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
 }
 
 .mirror-fields dt {
   color: var(--muted);
   font-family: var(--font-sans);
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .mirror-fields dd {
-  margin: 2px 0 0;
+  margin: var(--space-half) 0 0;
   color: var(--ink);
   font-family: var(--font-mono);
   word-break: break-all;
@@ -2662,35 +2662,35 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 
 .quick-start-card {
   width: min(440px, 100%);
-  padding: 22px 26px 20px;
+  padding: var(--space-6) var(--space-7) var(--space-5);
 }
 
 .quick-start-eyebrow {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   color: var(--muted);
 }
 
 .quick-start-title {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   font-family: var(--font-mono);
-  font-size: 1.05rem;
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 
 .quick-start-body {
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  line-height: 1.6;
+  font-size: var(--text-md);
+  line-height: var(--leading-prose);
   color: var(--ink);
 }
 
 .quick-start-body p {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-3);
 }
 
 .quick-start-body p:last-child {
@@ -2700,15 +2700,15 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 .quick-start-body code {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  padding: 1px 5px;
-  border-radius: 5px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 
 .quick-start-note {
-  margin: 14px 0 0;
+  margin: var(--space-4) 0 0;
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
@@ -2716,13 +2716,13 @@ body:has(.sym-palette:not([hidden])) .status-toast {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 20px;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
 }
 
 .quick-start-dots {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .quick-start-dot {
@@ -2738,7 +2738,7 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 
 .quick-start-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .quick-start-actions .modal-button {
@@ -2754,24 +2754,24 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 
 /* Pull-conflict card: per-side block previews */
 .pull-diff-label {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   text-align: left;
 }
 
 .pull-diff-list {
   list-style: none;
-  margin: 0 0 16px;
+  margin: 0 0 var(--space-4);
   padding: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-md);
   color: var(--ink);
-  line-height: 1.45;
+  line-height: var(--leading-ui);
   text-align: left;
 }
 
 .pull-diff-list li {
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-3);
   border-left: 2px solid var(--line);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2784,8 +2784,8 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 
 /* The older version of a note changed on two devices (Part B): a muted label above the note. */
 .older-version {
-  margin: 0 0 6px;
-  font-size: 0.78rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
 }
 
 .older-version-label {
@@ -2806,8 +2806,8 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 
 .older-version-actions {
   display: flex;
-  gap: 12px;
-  margin-top: 4px;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
 }
 
 .older-version-actions[hidden] {
@@ -2826,37 +2826,37 @@ body:has(.sym-palette:not([hidden])) .status-toast {
 /* First-join card (dev walk, 2026-10-13): the consequence sits right under its quiet link. */
 .first-join-consequence {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 
 .pull-diff-detail {
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 /* Txtshell account cards (central mode) — reuse .vault-card; these are the extras. */
 .phrase-words {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 16px;
-  margin: 12px 0;
-  padding: 12px 16px;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
   list-style: none;
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 14px;
+  font-size: var(--text-md);
   text-align: left;
   user-select: all;
 }
 .phrase-words li {
-  padding: 2px 0;
+  padding: var(--space-half) 0;
 }
 .phrase-check {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
 }
 .phrase-input {
   min-height: 72px;
@@ -2864,30 +2864,30 @@ body:has(.sym-palette:not([hidden])) .status-toast {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .devices-list {
-  margin: 8px 0 12px;
+  margin: var(--space-2) 0 var(--space-3);
   padding: 0;
   list-style: none;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .devices-list li {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 6px 0;
-  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
 }
 .devices-list li:first-child {
   border-top: 0;
 }
 .devices-list .device-name {
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .devices-list .device-detail {
   display: block;
-  opacity: 0.7;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 .vault-link.inline {
   display: inline;
