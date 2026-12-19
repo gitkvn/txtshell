@@ -1021,21 +1021,7 @@ function escapeToComposer() {
       focusEditorKeepingCaret();
       return;
     }
-    // Saved and unchanged since: Esc also finishes the edit, as ⌘⏎ does in the normal editor — the
-    // composer comes back (with a new-note draft stashed when this note was opened, if there was one).
-    // The sealed draft goes the way it does after any save (queueSealedDraft, once no save is in flight).
-    if (state.editingEntryId && editorSaveStatus() === "saved") {
-      closePageMode({ focus: false });
-      state.editingEntryId = null;
-      setEditorValue("");
-      clearPlainDraft();
-      const restored = restoreStashedDraft();
-      composerHint.textContent = restored ? "Draft restored" : "Ready";
-      render();
-      focusComposer();
-      return;
-    }
-    closePageMode(); // unsaved changes: the text stays in the editor; its own Esc rules apply next
+    leavePageMode(); // saved: the composer comes back; unsaved: the text stays, and its own Esc rules apply next
     return;
   }
   // The intro overlay sits above every other surface, so Esc dismisses it first.
@@ -2684,9 +2670,35 @@ function closePageMode({ focus = true } = {}) {
   keepCaretClear({ opening: true });
 }
 
+// Every way out of page mode the writer takes (←, Esc, ⌘⇧L, the icon) comes here, with one rule.
+// Saved and unchanged since: the edit is finished, as ⌘⏎ does in the normal editor — the composer
+// comes back (with a new-note draft stashed when this note was opened, if there was one); the sealed
+// draft goes the way it does after any save (queueSealedDraft, once no save is in flight). Unsaved
+// changes: the text stays in the editor. (Search, find & replace, the reference and locking close the
+// page on their way somewhere else, through closePageMode: the editor is left as it is.)
+// Hiding a phone's keyboard (its ✓) is not a way out: nothing here listens for blur or for the
+// visual viewport growing back.
+function leavePageMode() {
+  if (!pageModeOpen) {
+    return;
+  }
+  if (state.editingEntryId && editorSaveStatus() === "saved") {
+    closePageMode({ focus: false });
+    state.editingEntryId = null;
+    setEditorValue("");
+    clearPlainDraft();
+    const restored = restoreStashedDraft();
+    composerHint.textContent = restored ? "Draft restored" : "Ready";
+    render();
+    focusComposer();
+    return;
+  }
+  closePageMode();
+}
+
 function togglePageMode() {
   if (pageModeOpen) {
-    closePageMode();
+    leavePageMode();
     return;
   }
   if (!openPageMode()) {
@@ -2722,7 +2734,7 @@ function savePageNote(text) {
 
 pageModeButton.title = `Page mode (${PAGE_SHORTCUT_LABEL})`;
 pageModeButton.addEventListener("click", () => togglePageMode());
-pageBackButton.addEventListener("click", () => closePageMode());
+pageBackButton.addEventListener("click", () => leavePageMode());
 pageFontMonoButton.addEventListener("click", () => applyPageFont("mono", { persist: true }));
 pageFontSerifButton.addEventListener("click", () => applyPageFont("serif", { persist: true }));
 pageSaveButton.addEventListener("click", () => {
