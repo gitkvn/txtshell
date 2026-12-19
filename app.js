@@ -10675,16 +10675,15 @@ function renderCentralStartCard() {
       <button class="vault-button secondary" type="button" data-action="signin">${escapeHtml(passkeyPlatformName() ? `Sign in with ${passkeyPlatformName()}` : "Sign in")}</button>
       <button class="vault-link" type="button" data-action="email-signin">Use your email instead</button>`;
   const newcomer = `
-      <p class="vault-subtitle" data-field="new">New to Txtshell sync?</p>
       <button class="vault-button" type="button" data-action="new">Get cloud sync</button>${signupsEarly ? `
       <p class="vault-fine" data-field="early">${earlyAccessFull ? "Early access is full. Join the waitlist and we'll invite you." : EARLY_ACCESS_LINE}</p>` : ""}`;
   vaultOverlay.innerHTML = `
     <div class="vault-card">
       ${LOCK_ICON_SVG_DOT}
       <p class="vault-title">Txtshell sync</p>
+      ${syncPointsHtml()}
       <p class="vault-error" hidden></p>
       ${localFlag(SIGNED_IN_BEFORE_KEY) ? `${returning}<hr class="vault-divider" />${newcomer}` : `${newcomer}<hr class="vault-divider" />${returning}`}
-      <p class="vault-fine" data-field="fine">Your notes stay encrypted. We can't read them.</p>
       <button class="vault-link" type="button" data-action="cancel">Cancel</button>
     </div>
   `;
@@ -10718,6 +10717,18 @@ function renderCentralStartCard() {
   // ("Early access is full.") with the address filled in.
   vaultOverlay.querySelector('[data-action="new"]').addEventListener("click", () => beginGetCloudSync());
   vaultOverlay.querySelector('[data-action="cancel"]').addEventListener("click", exitVaultToNormal);
+}
+
+// What sync does, three ticked points under the signed-out card's title (2026-12-19). The third
+// names the platform as the Sign in button does (Touch ID / Face ID / Windows Hello).
+const SYNC_TICK_SVG = `<svg class="sync-tick" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+function syncPointsHtml() {
+  const points = [
+    "Your notes on every device and browser you use",
+    "Private: they're locked on this device before they leave it. Only you can read them, not even us.",
+    platformOr((n) => `No password to remember: you sign in with ${n}`, "No password to remember: you sign in with this device"),
+  ];
+  return `<ul class="sync-points" data-field="points">${points.map((point) => `<li>${SYNC_TICK_SVG}<span>${escapeHtml(point)}</span></li>`).join("")}</ul>`;
 }
 
 // The re-add's email card (a locked account vault), unchanged by the two-path card.
