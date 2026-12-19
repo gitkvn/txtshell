@@ -4147,8 +4147,38 @@ body.page-mode .status-toast {
   opacity: 1;
 }
 
+/* Touch screens: Save and the Saved/Unsaved label never fade (a faded Save read as disabled on iPhone),
+   and Save is tappable throughout. The word count fades with the others; app.js brings them all back
+   1.5 s after the last keystroke, since there's no mouse to move. */
+@media (pointer: coarse) {
+  .page-controls.is-faded > .page-save,
+  .page-controls.is-faded > .page-meta {
+    opacity: 1;
+  }
+
+  .page-controls .page-save {
+    pointer-events: auto;
+  }
+
+  .page-controls.is-faded .page-word-count {
+    opacity: 0.15;
+  }
+
+  .page-word-count {
+    transition: opacity 0.6s ease;
+  }
+
+  /* Coming back is quicker than fading (0.3 s, from 1.5 s after the last key), so they're at full
+     strength within 2 s. */
+  .page-controls:not(.is-faded) > *,
+  .page-controls:not(.is-faded) .page-word-count {
+    transition-duration: 0.3s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .page-controls > * {
+  .page-controls > *,
+  .page-word-count {
     transition: none;
   }
 }

@@ -2569,7 +2569,9 @@ function schedulePageTypewriter({ smooth = false } = {}) {
 }
 
 // The controls fade to 15% once typing has gone on for 1.5 s, and stay faded while the writing goes on;
-// a mouse move brings them back, and a hovered or focused control is at full strength (CSS).
+// a mouse move brings them back, and a hovered or focused control is at full strength (CSS). A touch
+// screen has no mouse to move, so there they come back 1.5 s after the last keystroke; Save and the
+// Saved/Unsaved label never fade there (CSS).
 function pageTyped() {
   const now = Date.now();
   if (!pageTypingSince) {
@@ -2580,6 +2582,10 @@ function pageTyped() {
   }
   window.clearTimeout(pageFadeTimer);
   pageFadeTimer = window.setTimeout(() => {
+    if (hasCoarsePointer()) {
+      pageUnfade();
+      return;
+    }
     if (pageTypingSince && Date.now() - pageTypingSince >= PAGE_FADE_MS) {
       pageControls.classList.add("is-faded");
     }
