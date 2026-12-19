@@ -1132,6 +1132,10 @@ kbd {
 
 .quick-reference {
   padding: var(--space-3) var(--space-5) var(--space-2);
+  /* /about and /q fill the search layer's 1fr row, as the results list does, and scroll inside it. Without
+     this the text ran on under the hint bar, painted over it, and past the screen, where it couldn't be
+     reached (the layer is fixed). */
+  overflow: auto;
   color: var(--ink);
   columns: 2;
   column-gap: var(--space-8);
