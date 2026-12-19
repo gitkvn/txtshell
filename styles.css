@@ -75,6 +75,14 @@ body[data-theme="dark"] {
   --shadow-pop: 0 4px 24px rgb(0 0 0 / 0.5);
 }
 
+/* The hidden attribute always hides (2026-12-19). A class that sets display (.theme-toggle's
+   inline-flex, .vault-link's block…) used to beat the browser's own [hidden] rule, so the top-bar
+   lock, the page icon, the composer behind search, empty tag rows and two card links showed while
+   hidden. Nothing in the app shows an element that carries [hidden]. */
+[hidden] {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1304,6 +1312,7 @@ kbd {
   color: var(--accent);
 }
 
+/* Encryption off (data-state="off"): the plain muted icon of every top-bar button. */
 .lock-toggle[data-state="locked"],
 .lock-toggle[data-state="unlocked"] {
   color: var(--accent);

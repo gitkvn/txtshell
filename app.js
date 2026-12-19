@@ -919,14 +919,17 @@ syncButton?.addEventListener("click", () => {
   beginAccount();
 });
 
+// The top-bar lock does something in every state (2026-12-19): off opens the /encrypt card,
+// unlocked locks, locked brings up the unlock card (Touch ID or the passphrase, whichever applies).
 lockButton.addEventListener("click", () => {
-  if (!state.encryption.enabled) {
-    return;
+  const lock = lockButtonState();
+  if (lock === "unlocked") {
+    lockVault();
+  } else if (lock === "locked") {
+    showUnlockCard();
+  } else {
+    openEncryptCard();
   }
-  if (!state.encryption.unlocked) {
-    return;
-  }
-  lockVault();
 });
 
 // Typing renders at once; from SEARCH_RENDER_DEBOUNCE_AT notes, 80 ms after the last key (drawing
@@ -1643,10 +1646,7 @@ function submitComposer() {
     }
     setEditorValue("");
     clearDraft();
-    state.vaultPending = null;
-    state.vaultView = "setup";
-    renderVault();
-    composerHint.textContent = "Set up encryption";
+    openEncryptCard();
     return;
   }
 
@@ -5994,28 +5994,82 @@ function deleteEntryRecords(ids) {
   });
 }
 
+// "off" (no encryption), "unlocked" or "locked".
+function lockButtonState() {
+  if (!state.encryption.enabled) {
+    return "off";
+  }
+  return state.encryption.unlocked ? "unlocked" : "locked";
+}
+
+const LOCK_BUTTON_LABELS = {
+  off: "Encrypt your notes",
+  unlocked: "Lock your notes",
+  locked: "Unlock your notes",
+};
+
+// Always shown. Off: the plain (muted) open padlock; unlocked: the open padlock in the accent
+// colour; locked: the closed one.
 function updateLockButton() {
   renderSyncIndicator();
   if (!lockButton) {
     return;
   }
-  if (!state.encryption.enabled) {
-    lockButton.hidden = true;
-    lockButton.removeAttribute("data-state");
-    return;
-  }
+  const lock = lockButtonState();
   lockButton.hidden = false;
-  const locked = !state.encryption.unlocked;
-  lockButton.dataset.state = locked ? "locked" : "unlocked";
-  lockButton.setAttribute("aria-label", locked ? "Your notes are locked" : "Lock your notes");
-  lockButton.setAttribute("title", locked ? "Your notes are locked" : "Lock your notes");
+  lockButton.dataset.state = lock;
+  lockButton.setAttribute("aria-label", LOCK_BUTTON_LABELS[lock]);
+  lockButton.setAttribute("title", LOCK_BUTTON_LABELS[lock]);
   const shackle = lockButton.querySelector(".lock-shackle");
   if (shackle) {
     shackle.setAttribute(
       "d",
-      locked ? "M6 8V5.5a3 3 0 0 1 6 0V8" : "M12 8V5.5a3 3 0 0 0-6 0",
+      lock === "locked" ? "M6 8V5.5a3 3 0 0 1 6 0V8" : "M12 8V5.5a3 3 0 0 0-6 0",
     );
   }
+}
+
+// Cards that are in the middle of something: the lock leaves them be.
+const LOCK_BUTTON_BUSY_VIEWS = ["encrypting", "decrypting", "recovery-display"];
+function lockButtonMayReplaceCard() {
+  if (LOCK_BUTTON_BUSY_VIEWS.includes(state.vaultView)) {
+    return false;
+  }
+  // The "Wiped" card has no view of its own: only Reload leaves it.
+  return Boolean(state.vaultView) || vaultOverlay.hidden;
+}
+
+// The /encrypt card. The editor keeps its text (the setup removes the plaintext draft from storage).
+function openEncryptCard() {
+  if (isCentral()) {
+    composerHint.textContent = CENTRAL_REFUSAL;
+    return;
+  }
+  if (state.encryption.enabled || !lockButtonMayReplaceCard()) {
+    return;
+  }
+  if (state.vaultView !== "setup") {
+    state.vaultPending = null;
+    state.vaultView = "setup";
+    renderVault();
+  } else {
+    vaultOverlay.querySelector('[data-field="pass"]')?.focus();
+  }
+  composerHint.textContent = "Set up encryption";
+}
+
+// Locked: the unlock card (Touch ID with an account, the passphrase otherwise), focused.
+function showUnlockCard() {
+  if (!lockButtonMayReplaceCard()) {
+    return;
+  }
+  if (state.vaultView !== "unlock") {
+    state.vaultView = "unlock";
+    renderVault();
+  }
+  const focusCard = () => vaultOverlay.querySelector('.vault-input, [data-action="unlock"], .vault-button')?.focus();
+  focusCard(); // (the passphrase card renders after a read and focuses its own field)
+  window.requestAnimationFrame(focusCard);
 }
 
 // keepDraft: the editor's unsaved text is sealed first (the key is still here), and comes back
