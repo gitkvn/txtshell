@@ -1908,27 +1908,39 @@ kbd {
    type scale and spacing rhythm. All sizes/spaces derive from
    the scales below so nothing is arbitrary.
 
-   TYPE SCALE (mono display + sans body):
-     --intro-display : clamp(1.2rem,2vw,1.45rem)    hero headline (largest)
-     --intro-section : clamp(1.05rem,1.6vw,1.2rem)  section titles (a step down)
-     --intro-lead    : 1.0625rem (17px)   proof + section lead
-     --intro-body    : 0.9375rem (15px)   descriptive copy (strip values, tier copy)
-     --intro-label   : 0.8125rem (13px)   mono eyebrows / kickers / prices / footer
-     --intro-tiny    : 0.75rem (12px)      tier numbers
+   TYPE SCALE (mono display + sans body; homepage refresh 2026-12-19):
+     --intro-display : 19px (phone) → 22px (desktop)   hero headline
+     --intro-section : 17px → 18px    section titles, and the explainer's captions
+     --intro-card    : 0.9375rem (15px)   plan card titles
+     --intro-lead    : 0.9375rem (15px)   proof (the subtitle)
+     --intro-body    : 0.875rem (14px)    descriptive copy (strip values, tier copy)
+     --intro-label   : 0.75rem (12px)     mono labels / prices / footer
+     --intro-tiny    : 0.6875rem (11px)   tier numbers
 
-   SPACING RHYTHM (vertical):
+   SPACING RHYTHM (vertical): every section (the explainer, the experience, how it works, the
+   footer) is --sec-gap apart, clamp(48px, 2vw + 36px, 64px). Label → title 8px, title →
+   content 32px, the CTA row 32px below the subtitle.
      --intro-s1: 8px  --intro-s2: 16px  --intro-s3: 24px
      --intro-s4: 40px --intro-s5: 64px
-   Sections separate by s5, elements within by s2/s3, tight pairs by s1.
+
+   COLOUR: the accent (blue), --ok (green) and --warm (orange, this page only), kept quiet:
+   a wash behind the hero, a dot, small squares, and each plan's number and price.
    ============================================================ */
 
 .intro-overlay {
-  --intro-display: clamp(1.2rem, 2vw, 1.45rem);
-  --intro-section: clamp(1.05rem, 1.6vw, 1.2rem);
-  --intro-lead: 1.0625rem;
-  --intro-body: 0.9375rem;
-  --intro-label: 0.8125rem;
-  --intro-tiny: 0.75rem;
+  --intro-display: clamp(1.1875rem, 1.07rem + 0.4vw, 1.375rem); /* 19 → 22 */
+  --intro-section: clamp(1.0625rem, 1.03rem + 0.1vw, 1.125rem); /* 17 → 18 */
+  --intro-card: 0.9375rem; /* 15 */
+  --intro-lead: 0.9375rem; /* 15 */
+  --intro-body: 0.875rem; /* 14 */
+  --intro-label: 0.75rem; /* 12 */
+  --intro-tiny: 0.6875rem; /* 11 */
+  --sec-gap: clamp(48px, 2vw + 36px, 64px);
+
+  /* This page's colours: orange as a mark (--warm) and as text (--warm-text, 5.3:1 on --paper). */
+  --warm: #e0803a;
+  --warm-text: #a8520f;
+  --green: var(--ok);
 
   /* The homepage's rhythm, on the app's spacing tokens (same values). */
   --intro-s1: var(--space-2);
@@ -1942,12 +1954,22 @@ kbd {
   z-index: 60;
   display: none;
   overflow-y: auto;
-  background: var(--bg);
+  /* A soft wash behind the hero: blue top-left, warm top-right. */
+  background:
+    radial-gradient(900px 420px at 12% -8%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%),
+    radial-gradient(700px 380px at 95% 2%, color-mix(in srgb, var(--warm) 10%, transparent), transparent 70%),
+    var(--bg);
+  background-repeat: no-repeat;
   color: var(--ink);
   line-height: 1.6;
   transition: opacity 0.22s ease;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
     env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+body[data-theme="dark"] .intro-overlay {
+  --warm: #f0a868;
+  --warm-text: #f0a868;
 }
 
 html.show-intro .intro-overlay,
@@ -1985,7 +2007,7 @@ html.show-intro .intro-overlay,
 
 /* --- hero --- */
 .intro-hero {
-  padding-top: var(--intro-s5);
+  padding-top: clamp(40px, 2vw + 30px, 56px);
 }
 
 .intro-headline {
@@ -1994,14 +2016,14 @@ html.show-intro .intro-overlay,
   font-family: var(--font-mono);
   font-weight: 500;
   font-size: var(--intro-display);
-  line-height: 1.35;
-  letter-spacing: -0.01em;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
 
 .intro-caret {
   display: inline-block;
   width: 2px;
-  height: 0.82em;
+  height: 0.9em;
   margin-left: 3px;
   vertical-align: -0.06em;
   border-radius: 1px;
@@ -2015,10 +2037,10 @@ html.show-intro .intro-overlay,
 }
 
 .intro-proof {
-  margin: var(--intro-s2) 0 0;
-  max-width: 52ch;
+  margin: var(--space-4) 0 0;
+  max-width: 34em;
   font-size: var(--intro-lead);
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--muted);
 }
 
@@ -2027,14 +2049,14 @@ html.show-intro .intro-overlay,
   align-items: center;
   flex-wrap: wrap;
   gap: var(--intro-s2);
-  margin-top: var(--intro-s3);
+  margin-top: var(--space-8);
 }
 
 .intro-start {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-6);
   border: none;
   border-radius: var(--radius-md);
   background: var(--ink);
@@ -2042,6 +2064,7 @@ html.show-intro .intro-overlay,
   font-family: var(--font-mono);
   font-size: var(--intro-body);
   font-weight: 500;
+  box-shadow: 0 6px 20px -8px color-mix(in srgb, var(--accent) 55%, transparent);
   cursor: pointer;
   transition: transform 0.12s ease;
 }
@@ -2059,17 +2082,28 @@ html.show-intro .intro-overlay,
 }
 
 .intro-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--intro-label);
   color: var(--muted);
+}
+
+.intro-ghost::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent);
 }
 
 /* --- proof strip --- */
 .intro-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  /* s3, as the inline style in index.html had it (it always overrode s5 here). */
-  margin-top: var(--intro-s3);
+  margin-top: var(--space-8);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -2077,7 +2111,20 @@ html.show-intro .intro-overlay,
 }
 
 .intro-strip-cell {
-  padding: var(--intro-s3);
+  padding: var(--space-6) var(--space-6) var(--space-7);
+}
+
+/* Each cell's colour, shown as the square before its label. */
+.intro-strip-cell:nth-child(1) {
+  --c: var(--warm);
+}
+
+.intro-strip-cell:nth-child(2) {
+  --c: var(--accent);
+}
+
+.intro-strip-cell:nth-child(3) {
+  --c: var(--green);
 }
 
 .intro-strip-cell:not(:last-child) {
@@ -2085,45 +2132,72 @@ html.show-intro .intro-overlay,
 }
 
 .intro-k {
-  margin: 0 0 var(--intro-s1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
   font-family: var(--font-mono);
   font-size: var(--intro-label);
   letter-spacing: 0.03em;
-  color: var(--muted);
+  color: var(--ink);
+}
+
+.intro-k::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c, var(--accent));
 }
 
 .intro-v {
   margin: 0;
   font-size: var(--intro-body);
-  line-height: 1.55;
-  color: var(--ink);
+  line-height: 1.6;
+  color: var(--muted);
 }
 
-/* Slash commands named in the homepage copy (was an inline style). */
+/* Slash commands named in the homepage copy (was an inline style), with a faint accent highlight. */
 .intro-cmd {
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--ink);
   font-family: var(--font-mono);
 }
 
 /* --- how it works --- */
 .intro-how {
-  padding-top: var(--intro-s5);
+  padding-top: var(--sec-gap);
 }
 
+/* A short accent line before the label. */
 .intro-sec-eyebrow {
-  margin: 0 0 var(--intro-s2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--intro-label);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   color: var(--accent);
 }
 
+.intro-sec-eyebrow::before {
+  content: "";
+  width: 24px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
 .intro-sec-title {
-  margin: 0;
+  margin: var(--space-3) 0 0;
   max-width: 30ch;
   font-family: var(--font-mono);
   font-size: var(--intro-section);
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.25;
   letter-spacing: -0.01em;
 }
 
@@ -2139,23 +2213,43 @@ html.show-intro .intro-overlay,
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: var(--intro-s2);
-  margin-top: var(--intro-s3);
+  margin-top: var(--space-8);
 }
 
 .intro-tier {
   display: flex;
   flex-direction: column;
-  padding: var(--intro-s3);
+  padding: var(--space-6);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
 }
 
+/* Each plan's colour: its number, the line under it and its price. Cloud sync also gets an
+   accent-tinted border and a soft shadow. */
+.intro-tier:nth-child(1) {
+  --c: var(--green);
+}
+
+.intro-tier:nth-child(2) {
+  --c: var(--warm-text);
+}
+
+.intro-tier:nth-child(3) {
+  --c: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: 0 10px 30px -18px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
 .intro-tier-num {
-  margin-bottom: var(--intro-s2);
+  align-self: stretch;
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 2px solid var(--c, var(--accent));
   font-family: var(--font-mono);
   font-size: var(--intro-tiny);
-  color: var(--muted);
+  font-weight: 500;
+  color: var(--c, var(--accent));
 }
 
 .intro-tier h3 {
@@ -2164,23 +2258,23 @@ html.show-intro .intro-overlay,
   gap: var(--space-2);
   margin: 0;
   font-family: var(--font-mono);
-  font-size: var(--intro-body);
-  font-weight: 600;
+  font-size: var(--intro-card);
+  font-weight: 500;
 }
 
 .intro-tier p {
-  margin: var(--intro-s1) 0 0;
+  margin: var(--space-2) 0 0;
   font-size: var(--intro-body);
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--muted);
 }
 
 .intro-tier-price {
   margin-top: auto;
-  padding-top: var(--intro-s2);
+  padding-top: var(--space-5);
   font-family: var(--font-mono);
   font-size: var(--intro-label);
-  color: var(--ink);
+  color: var(--c, var(--ink));
 }
 
 .intro-soon {
@@ -2202,7 +2296,7 @@ html.show-intro .intro-overlay,
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-3);
-  margin-top: var(--intro-s5);
+  margin-top: var(--sec-gap);
   padding-top: var(--intro-s3);
   border-top: 1px solid var(--line);
   font-family: var(--font-mono);
@@ -2216,10 +2310,6 @@ html.show-intro .intro-overlay,
 
 .intro-footer-credit {
   color: var(--muted);
-}
-
-.intro-heart {
-  color: var(--ink);
 }
 
 .intro-links {
@@ -2931,7 +3021,7 @@ body:has(.sym-palette:not([hidden])) .status-toast {
   --tileink: #1e1e1e;
   container-type: inline-size;
   container-name: ex;
-  padding-top: var(--intro-s5);
+  padding-top: var(--sec-gap);
   font-family: var(--font-sans);
 }
 
@@ -2948,14 +3038,14 @@ body[data-theme="dark"] .ex {
   min-width: 0;
 }
 
-/* --- the headlines above the stage, in the hero's mono style --- */
+/* --- the headlines above the stage, in the hero's mono style, the size of the section titles --- */
 .ex .ex-caps {
   position: relative;
-  min-height: 3.4em;
-  margin: 0 0 16px;
+  min-height: 2.6em;
+  margin: 0 0 var(--space-6);
   font-family: var(--font-mono);
-  font-size: clamp(18px, 2.6cqw, 24px);
-  line-height: 1.3;
+  font-size: var(--intro-section);
+  line-height: 1.25;
 }
 
 .ex .ex-h {
@@ -3650,7 +3740,7 @@ body[data-theme="dark"] .ex {
   }
 
   .ex .ex-caps {
-    min-height: 4em;
+    min-height: 3.8em;
   }
 
   .ex .ex-end p {
