@@ -4250,3 +4250,94 @@ body.page-mode .status-toast {
     background: var(--paper);
   }
 }
+
+/* Touch hit areas (polish pass batch 7): at least 36px where there's room, with no visual change. An
+   invisible ::before extends each small control; each side reaches out at most half the gap to the nearest
+   control on that side, so the nearer control always gets the tap and no hit area covers another control.
+   Values are per side (--hit-t/r/b/l), measured at 390px. Left as they are: links inside sentences (note
+   text, /about), the timeline dots (1px apart in clusters), and the find/replace inputs (35px; an input
+   can't carry ::before). Desktop (a fine pointer) is untouched. */
+@media (pointer: coarse) {
+  .theme-toggle,
+  .quick-start-hint-link,
+  .quick-start-hint-close,
+  .find-replace-button,
+  .find-replace-close,
+  .search-close,
+  .pin-button,
+  .edit-button,
+  .copy-button,
+  .delete-button,
+  .tag-chip,
+  .expand-button,
+  #searchViewGrouped,
+  #searchViewList,
+  .result-group-see-all,
+  .page-control,
+  .vault-link,
+  #quickStartLinkHelp,
+  .pinned-panel-close,
+  .pinned-panel-all,
+  .sym-palette-close,
+  .intro-links a {
+    position: relative;
+  }
+
+  .theme-toggle::before,
+  .more-link::before,
+  .sync-indicator.is-actionable::before,
+  .quick-start-hint-link::before,
+  .quick-start-hint-close::before,
+  .find-replace-button::before,
+  .find-replace-close::before,
+  .search-close::before,
+  .pin-button::before,
+  .edit-button::before,
+  .copy-button::before,
+  .delete-button::before,
+  .tag-chip::before,
+  .expand-button::before,
+  #searchViewGrouped::before,
+  #searchViewList::before,
+  .result-group-see-all::before,
+  .page-control::before,
+  .vault-link::before,
+  #quickStartLinkHelp::before,
+  .pinned-panel-close::before,
+  .pinned-panel-all::before,
+  .sym-palette-close::before,
+  .intro-links a::before {
+    content: "";
+    position: absolute;
+    top: calc(-1 * var(--hit-t, 0px));
+    right: calc(-1 * var(--hit-r, 0px));
+    bottom: calc(-1 * var(--hit-b, 0px));
+    left: calc(-1 * var(--hit-l, 0px));
+  }
+
+  .theme-toggle { --hit-t: 5px; --hit-b: 5px; --hit-l: 3px; --hit-r: 3px; }
+  .more-link { --hit-t: 9px; --hit-b: 9px; --hit-l: 9px; --hit-r: 9px; }
+  .sync-indicator.is-actionable { --hit-t: 11px; --hit-b: 10px; }
+  .quick-start-hint-link { --hit-t: 8.5px; --hit-b: 12.5px; }
+  .quick-start-hint-close { --hit-t: 3px; --hit-b: 3px; --hit-l: 1px; }
+  .find-replace-button { --hit-t: 2px; --hit-b: 2px; }
+  .find-replace-close { --hit-t: 8px; --hit-b: 7px; --hit-l: 5px; --hit-r: 4px; }
+  .search-close { --hit-t: 17px; --hit-b: 4px; }
+  .pin-button { --hit-t: 8px; --hit-b: 8px; --hit-l: 17px; --hit-r: 6px; }
+  .edit-button { --hit-t: 8px; --hit-b: 8px; --hit-l: 6px; --hit-r: 6px; }
+  .copy-button { --hit-t: 8px; --hit-b: 8px; --hit-l: 3px; --hit-r: 2px; }
+  .delete-button { --hit-t: 8px; --hit-b: 8px; }
+  .tag-chip { --hit-t: 7.5px; }
+  .expand-button { --hit-b: 8px; }
+  #searchViewGrouped,
+  #searchViewList { --hit-t: 3px; --hit-b: 3px; }
+  .result-group-see-all { --hit-t: 11.5px; --hit-b: 10px; }
+  .page-control { --hit-t: 8px; --hit-b: 5px; }
+  #pageBackButton { --hit-l: 6px; --hit-r: 4px; }
+  .vault-link { --hit-t: 6px; --hit-b: 6px; }
+  #quickStartLinkHelp { --hit-t: 8px; --hit-b: 7px; }
+  .pinned-panel-close { --hit-t: 12px; --hit-b: 4px; }
+  .pinned-panel-all { --hit-t: 5.5px; --hit-b: 6.5px; }
+  .sym-palette-close { --hit-t: 8px; --hit-b: 8px; }
+  .intro-links a { --hit-t: 8px; --hit-b: 7px; }
+}
