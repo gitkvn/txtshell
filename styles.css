@@ -1930,11 +1930,12 @@ kbd {
   --intro-label: 0.8125rem;
   --intro-tiny: 0.75rem;
 
-  --intro-s1: 8px;
-  --intro-s2: 16px;
-  --intro-s3: 24px;
-  --intro-s4: 40px;
-  --intro-s5: 64px;
+  /* The homepage's rhythm, on the app's spacing tokens (same values). */
+  --intro-s1: var(--space-2);
+  --intro-s2: var(--space-4);
+  --intro-s3: var(--space-6);
+  --intro-s4: var(--space-10);
+  --intro-s5: var(--space-16);
 
   position: fixed;
   inset: 0;
@@ -1969,7 +1970,7 @@ html.show-intro .intro-overlay,
 .intro-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   font-family: var(--font-mono);
   font-weight: 600;
   font-size: var(--intro-lead);
@@ -2032,10 +2033,10 @@ html.show-intro .intro-overlay,
 .intro-start {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 12px 20px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
   border: none;
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   background: var(--ink);
   color: var(--paper);
   font-family: var(--font-mono);
@@ -2067,10 +2068,11 @@ html.show-intro .intro-overlay,
 .intro-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  margin-top: var(--intro-s5);
+  /* s3, as the inline style in index.html had it (it always overrode s5 here). */
+  margin-top: var(--intro-s3);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
 }
 
@@ -2095,6 +2097,11 @@ html.show-intro .intro-overlay,
   font-size: var(--intro-body);
   line-height: 1.55;
   color: var(--ink);
+}
+
+/* Slash commands named in the homepage copy (was an inline style). */
+.intro-cmd {
+  font-family: var(--font-mono);
 }
 
 /* --- how it works --- */
@@ -2141,7 +2148,7 @@ html.show-intro .intro-overlay,
   padding: var(--intro-s3);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
 }
 
 .intro-tier-num {
@@ -2154,7 +2161,7 @@ html.show-intro .intro-overlay,
 .intro-tier h3 {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--intro-body);
@@ -2182,7 +2189,7 @@ html.show-intro .intro-overlay,
 
 /* Cloud sync's price, in other currencies: the static fallback (payments decision 9, 2026-10-25). */
 .intro-tier-note {
-  margin-top: 4px;
+  margin-top: var(--space-1);
   font-size: 0.75rem;
   line-height: 1.45;
   color: var(--muted);
@@ -2194,7 +2201,7 @@ html.show-intro .intro-overlay,
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-3);
   margin-top: var(--intro-s5);
   padding-top: var(--intro-s3);
   border-top: 1px solid var(--line);
@@ -2217,7 +2224,7 @@ html.show-intro .intro-overlay,
 
 .intro-links {
   display: flex;
-  gap: 20px;
+  gap: var(--space-5);
 }
 
 .intro-links a {
