@@ -161,24 +161,27 @@
       </a>
     </div>
 
-    <p class="meta">Last updated: May 17, 2026</p>
+    <p class="meta">Last updated: December 21, 2026</p>
 
     <p>
-      Txtshell Capture is a Chrome extension that captures thoughts and links into
+      Txtshell Capture is a Chrome extension that captures thoughts, links and selected text into
       <a href="https://txtshell.com">Txtshell</a>, a local-first text editor that runs entirely in your browser.
     </p>
 
     <h2>What the extension handles</h2>
     <ul>
       <li>Text you type into the extension's popup (the Note field).</li>
-      <li>The URL and title of your currently active tab — but only when you click <strong>+ Grab current page</strong> in the popup.</li>
+      <li>Text you have selected on the page in your active tab — read only at the moment you open the popup (by clicking the extension's button or pressing its keyboard shortcut). If you have selected text, it is quoted in the Note field, and the tab's URL and title are filled in.</li>
+      <li>The URL and title of your currently active tab — when you click <strong>+ Grab current page</strong> in the popup, or when you open the popup with text selected.</li>
       <li>These items are combined into a single capture and sent to your own Txtshell instance.</li>
     </ul>
 
     <h2>What the extension does with this data</h2>
     <ul>
+      <li>Nothing is sent until you click <strong>Save</strong>. You can edit or clear the quoted text first.</li>
       <li>Sends each capture to the Txtshell tab you have open, where it becomes a block in your local Txtshell storage.</li>
-      <li>If no Txtshell tab is open at the moment of capture, queues the data in Chrome's local extension storage on your device until Txtshell next opens, then delivers it.</li>
+      <li>If no Txtshell tab is open, or Txtshell is locked, at the moment of capture, queues the capture in Chrome's local extension storage on your device until Txtshell is next open and unlocked, then delivers it and removes it from the queue.</li>
+      <li><strong>Queued captures are stored as plain text, not encrypted,</strong> in that extension storage on your device until they are delivered. A Txtshell tab that is locked also holds a capture in its memory, unencrypted, until you unlock it or close the tab. Once delivered, a capture is stored like any other Txtshell note, encrypted if you use encryption.</li>
       <li>All data stays inside your browser. Nothing is transmitted to any server operated by us or by anyone else.</li>
     </ul>
 
@@ -186,16 +189,18 @@
     <ul>
       <li>Does not collect analytics or telemetry.</li>
       <li>Does not communicate with any external servers.</li>
-      <li>Does not read browsing history beyond the active tab's URL and title at the moment you click <strong>+ Grab current page</strong>.</li>
-      <li>Does not read or modify content on any web page other than txtshell.com (and there, only to deliver captures you initiated).</li>
+      <li>Does not read browsing history beyond the active tab's URL and title, and only when you open the popup or click <strong>+ Grab current page</strong>.</li>
+      <li>Reads only the text you have selected on the active tab, and only at the moment you open the popup. It never reads pages in the background, and never reads anything else on the page.</li>
+      <li>Never modifies any web page. On txtshell.com it only delivers captures you saved.</li>
+      <li>Does not log the text you capture.</li>
       <li>Does not share, sell, or transmit your data to any third party.</li>
     </ul>
 
     <h2>Permissions explained</h2>
     <ul>
-      <li><span class="perm">activeTab</span> — Read the URL and title of the tab you're on, only when you click Grab current page.</li>
+      <li><span class="perm">activeTab</span> — Read the URL, title and selected text of the tab you're on, only when you open the popup.</li>
       <li><span class="perm">tabs</span> — Find your open Txtshell tab to deliver captures to it.</li>
-      <li><span class="perm">scripting</span> — Inject a single line of code into the Txtshell tab to deliver each capture.</li>
+      <li><span class="perm">scripting</span> — Read your selection on the active tab when you open the popup, and deliver each capture into your Txtshell tab.</li>
       <li><span class="perm">storage</span> — Queue captures locally when Txtshell isn't open.</li>
       <li>Host permissions for <code>txtshell.com</code> — Allow delivery of captures into the Txtshell page.</li>
     </ul>
